@@ -93,7 +93,7 @@ namespace LidAwake.Ui
         }
 
         /// <param name="screen">놓을 화면. 빈 글이거나 지금 없는 화면이면 주 화면</param>
-        /// <param name="x">작업 표시줄 왼쪽 끝에서의 거리(100% 배율 기준). null이면 시계 왼쪽</param>
+        /// <param name="x">작업 표시줄 왼쪽 끝에서의 거리(100% 배율 기준). null이면 처음 자리(시계 쪽, 없으면 왼쪽 끝)</param>
         public void Set(BarLook look, bool shown, string screen, int? x) => loop.BeginInvoke(new Action(() =>
         {
             if (closed || look.Equals(this.look) && shown == this.shown && screen == this.screen && x == wanted) return;

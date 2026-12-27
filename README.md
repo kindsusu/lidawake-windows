@@ -12,6 +12,8 @@
 > setting the active power plan's lid action to "Do nothing" and restoring it afterwards. Timers, battery/heat cut-offs,
 > auto-on while chosen apps or downloads run, sound and [ntfy](https://ntfy.sh) alerts. No admin rights. UI is in Korean.
 
+<p align="center"><img src="docs/panel.png" width="360" alt="작업 표시줄의 막대와 그 위에 열린 패널. 막대에는 남은 시간과 덮개를 닫아도 되는지가 보인다"></p>
+
 ## 주요 기능
 
 | 기능 | 설명 |
@@ -31,7 +33,7 @@
 
 Windows 10(22H2) 이상, Windows 11. 필요한 .NET Framework 4.8은 Windows에 들어 있습니다.
 
-1. `LidAwake-<버전>-windows.zip`을 받습니다. (배포 위치: 이 저장소의 [Releases](../../releases), 아직 없으면 Actions 실행 결과의 `LidAwake-windows`)
+1. `LidAwake-<버전>-windows.zip`을 받습니다. (배포 위치: 이 저장소의 [Releases](../../releases), 아직 없으면 [Actions](../../actions)에서 초록색 실행을 열어 맨 아래 `LidAwake-windows`. GitHub 로그인이 필요합니다)
 2. zip을 **우클릭 → 압축 풀기**로 풉니다. zip 안에서 바로 실행하지 마세요.
 3. `LidAwake.exe`를 옮기지 않을 폴더(예: `문서\LidAwake`)에 두고 두 번 눌러 엽니다.
 
@@ -177,6 +179,7 @@ Windows와 [.NET SDK 10](https://dotnet.microsoft.com/download)이 필요합니�
 ```powershell
 .\build.ps1               # 시험 + 빌드. dist\ 에 zip과 sha256을 만든다
 .\build.ps1 -SkipTests    # 빌드만
+.\tools\smoke.ps1 -Force  # 만든 exe를 실제로 띄워 강제 종료·복구·막대 누르기까지 확인(마우스를 움직임)
 ```
 
 `tests\Windows`의 시험은 이 PC의 덮개 값을 잠깐 바꿨다가 되돌립니다. `tests\Core`는 전원 설정을 건드리지 않고 맥·리눅스에서도 돌아갑니다.
