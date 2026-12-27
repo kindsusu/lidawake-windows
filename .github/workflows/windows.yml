@@ -10,18 +10,13 @@ permissions:
 
 jobs:
   # 두 작업은 서로 기다리지 않고 동시에 돈다.
-  # 평소에는 GitHub 서버에서 돈다. 저장소 변수 CI_RUNNER에 이름표를 JSON으로 넣으면 직접 등록한 Windows PC에서 돈다.
-  # 직접 등록한 PC는 저장소가 비공개일 때만 쓴다. 공개 저장소에서는 남이 보낸 코드가 그 PC에서 실행될 수 있다.
+  # GitHub 서버에서만 돌린다. 공개 저장소에 내 PC를 실행기로 붙이면 남이 보낸 코드가 그 PC에서 실행될 수 있다.
   core:
     name: 판단 로직 시험
-    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"windows-2025"') }}
+    runs-on: windows-2025
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - name: 직접 등록한 PC에서는 .NET을 실행기 폴더에 둔다(관리자 권한 불필요)
-        if: runner.environment == 'self-hosted'
-        shell: pwsh
-        run: '[IO.File]::AppendAllText($env:GITHUB_ENV, "DOTNET_INSTALL_DIR=$env:RUNNER_TOOL_CACHE\dotnet`n")'
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
@@ -29,14 +24,10 @@ jobs:
 
   build:
     name: 빌드와 실제 Windows 시험
-    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"windows-2025"') }}
+    runs-on: windows-2025
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - name: 직접 등록한 PC에서는 .NET을 실행기 폴더에 둔다(관리자 권한 불필요)
-        if: runner.environment == 'self-hosted'
-        shell: pwsh
-        run: '[IO.File]::AppendAllText($env:GITHUB_ENV, "DOTNET_INSTALL_DIR=$env:RUNNER_TOOL_CACHE\dotnet`n")'
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
@@ -76,9 +67,8 @@ jobs:
             dist/app/LidAwake.exe
           if-no-files-found: warn
 
-      # 화면 그림에는 바탕화면 전체가, 기록 파일 이름에는 사용자와 PC 이름이 들어간다. 직접 등록한 PC의 것은 올리지 않는다.
       - name: 시험 기록과 화면 올리기
-        if: always() && runner.environment == 'github-hosted'
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: test-results
