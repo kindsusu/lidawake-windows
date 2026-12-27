@@ -14,28 +14,43 @@ namespace LidAwake.CoreTests
         [Fact]
         public void 자리를_정하지_않았으면_시계_쪽_끝에_둔다()
         {
-            Assert.Equal(868, BarPlace.Find(null, 132, 4, 868, Spans(), 4));
-            Assert.Equal(300, BarPlace.Find(300, 132, 4, 868, Spans(), 4));
-            Assert.Equal(4, BarPlace.Find(-500, 132, 4, 868, Spans(), 4));
-            Assert.Equal(868, BarPlace.Find(5000, 132, 4, 868, Spans(), 4));
+            Assert.Equal(868, BarPlace.Find(null, 132, 4, 868, Spans(), Spans(), 4));
+            Assert.Equal(300, BarPlace.Find(300, 132, 4, 868, Spans(), Spans(), 4));
+            Assert.Equal(4, BarPlace.Find(-500, 132, 4, 868, Spans(), Spans(), 4));
+            Assert.Equal(868, BarPlace.Find(5000, 132, 4, 868, Spans(), Spans(), 4));
         }
 
         [Fact]
         public void 다른_막대와_겹치면_가장_가까운_빈_자리로_비킨다()
         {
             // 시계 바로 왼쪽을 다른 막대가 쓰고 있으면 그 왼쪽에 선다.
-            Assert.Equal(934 - 132 - 4, BarPlace.Find(null, 132, 4, 868, Spans(934, 1000), 4));
+            Assert.Equal(934 - 132 - 4, BarPlace.Find(null, 132, 4, 868, Spans(934, 1000), Spans(), 4));
             // 왼쪽 끝에 붙어 있는 막대 두 개 사이에서 오가지 않고 그 오른쪽으로 나온다.
-            Assert.Equal(338, BarPlace.Find(100, 132, 4, 868, Spans(8, 169, 173, 334), 4));
-            Assert.Equal(338, BarPlace.Find(200, 132, 4, 868, Spans(173, 334, 8, 169), 4));
+            Assert.Equal(338, BarPlace.Find(100, 132, 4, 868, Spans(8, 169, 173, 334), Spans(), 4));
+            Assert.Equal(338, BarPlace.Find(200, 132, 4, 868, Spans(173, 334, 8, 169), Spans(), 4));
+        }
+
+        [Fact]
+        public void 앱_아이콘을_덮지_않고_자리가_없으면_왼쪽_끝으로_간다()
+        {
+            // 가운데 정렬: 시작 298부터 마지막 아이콘 끝까지
+            Assert.Equal(868, BarPlace.Find(null, 132, 4, 868, Spans(), Spans(298, 322, 700, 740), 4));
+            Assert.Equal(864 - 132 - 4, BarPlace.Find(null, 132, 4, 868, Spans(864, 1000), Spans(298, 600), 4));
+            Assert.Equal(4, BarPlace.Find(null, 132, 4, 868, Spans(), Spans(298, 322, 850, 890), 4));
+            Assert.Equal(173, BarPlace.Find(null, 132, 4, 868, Spans(8, 169), Spans(310, 900), 4));
+            // 시계 쪽 단추는 막대가 갈 수 있는 자리 밖이라 셈에 넣지 않는다.
+            Assert.Equal(868, BarPlace.Find(null, 132, 4, 868, Spans(), Spans(298, 600, 1005, 1100), 4));
+            // 사용자가 놓은 자리는 가장 가까운 빈 곳으로만 비킨다.
+            Assert.Equal(298 - 132 - 4, BarPlace.Find(200, 132, 4, 868, Spans(), Spans(298, 890), 4));
+            Assert.Null(BarPlace.Find(null, 132, 4, 868, Spans(), Spans(0, 980), 4));
         }
 
         [Fact]
         public void 빈자리가_없으면_놓지_않는다()
         {
-            Assert.Null(BarPlace.Find(null, 132, 4, 868, Spans(0, 1000), 4));
-            Assert.Null(BarPlace.Find(null, 132, 4, 100, Spans(100, 160), 4));
-            Assert.Null(BarPlace.Find(null, 132, 4, 3, Spans(), 4));
+            Assert.Null(BarPlace.Find(null, 132, 4, 868, Spans(0, 1000), Spans(), 4));
+            Assert.Null(BarPlace.Find(null, 132, 4, 100, Spans(100, 160), Spans(), 4));
+            Assert.Null(BarPlace.Find(null, 132, 4, 3, Spans(), Spans(), 4));
         }
 
         [Fact]
@@ -46,7 +61,7 @@ namespace LidAwake.CoreTests
             {
                 var spans = Spans(Enumerable.Range(0, random.Next(0, 5)).SelectMany(_ => { var left = random.Next(0, 1000); return new[] { left, left + random.Next(20, 250) }; }).ToArray());
                 var wanted = random.Next(-50, 1100);
-                var x = BarPlace.Find(wanted, 132, 4, 868, spans, 4);
+                var x = BarPlace.Find(wanted, 132, 4, 868, spans, Spans(), 4);
                 if (x != null)
                 {
                     Assert.InRange(x.Value, 4, 868);

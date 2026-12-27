@@ -97,7 +97,7 @@ namespace LidAwake
             var keep = Dialogs.Confirm("덮개를 닫아도 계속 실행할까요?",
                 "켜져 있는 동안 Windows 전원 설정의 '덮개를 닫을 때' 동작을 '아무 것도 안 함'으로 바꾸고, 끄면 원래 값으로 되돌립니다. 관리자 권한은 필요 없습니다.\n\n" +
                 "Claude·Codex·Gemini 앱이나 다운로드가 실행 중이면 자동으로 켜집니다. 배터리가 20% 아래로 내려가면 깨어있기가 스스로 꺼집니다. 설정에서 언제든 바꿀 수 있습니다.\n\n" +
-                "지금 상태는 작업 표시줄의 시계 왼쪽에 항상 보입니다. 누르면 화면이 열리고, 끌면 자리를 옮길 수 있습니다.",
+                "지금 상태는 작업 표시줄의 막대에 항상 보입니다. 누르면 화면이 열리고, 끌면 자리를 옮길 수 있습니다.",
                 "계속 실행", "원래 설정대로");
             // 답하기 전에 로그아웃하거나 앱이 닫히면 대답으로 치지 않고 다음에 다시 묻는다.
             if (ended || ui.HasShutdownStarted) return;
@@ -418,7 +418,7 @@ namespace LidAwake
                 foreach (var screen in screens)
                     yield return MenuEntry.Item((screen.Primary ? "주 화면" : "보조 화면") + $" ({screen.Screen.Replace(@"\\.\", "")})", "bar:" + screen.Screen,
                         settings.BarScreen == screen.Screen || settings.BarScreen == "" && screen.Primary, settings.ShowBar);
-            yield return MenuEntry.Item("처음 자리로(시계 왼쪽)", "bar:reset", false, settings.ShowBar);
+            yield return MenuEntry.Item("처음 자리로", "bar:reset", false, settings.ShowBar);
             yield return MenuEntry.Note("막대를 끌어도 옮길 수 있습니다");
         }
 

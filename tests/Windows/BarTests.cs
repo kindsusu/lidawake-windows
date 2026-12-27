@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -90,7 +91,13 @@ namespace LidAwake.WindowsTests
                 Assert.InRange(area.Left, taskbar.Area.Left, taskbar.Area.Right); Assert.InRange(area.Right, area.Left + 100, taskbar.Area.Right);
                 Assert.InRange(area.Top, taskbar.Area.Top, taskbar.Area.Bottom); Assert.InRange(area.Bottom, area.Top + 20, taskbar.Area.Bottom);
                 var tray = BarNative.FindWindowEx(taskbar.Handle, IntPtr.Zero, "TrayNotifyWnd", null);
-                if (tray != IntPtr.Zero && BarNative.GetWindowRect(tray, out var trayArea)) Assert.True(area.Right <= trayArea.Left, "시계 자리를 덮음");
+                var end = tray != IntPtr.Zero && BarNative.GetWindowRect(tray, out var trayArea) ? trayArea.Left : taskbar.Area.Right;
+                Assert.True(area.Right <= end, "시계 자리를 덮음");
+                var icons = Task.Run(() => TaskbarItems.Read(taskbar)).Result.Icons.Select(i => new[] { i.Key + taskbar.Area.Left, i.Value + taskbar.Area.Left }).ToList();
+                Assert.NotEmpty(icons);     // 적어도 시작 단추는 있다
+                bool Free(int left) => left > taskbar.Area.Left + 8 && left + area.Width + 16 < end && icons.All(i => left + area.Width + 8 <= i[0] || left >= i[1] + 8);
+                Assert.True(icons.All(i => area.Right <= i[0] || area.Left >= i[1]), "앱 아이콘을 덮음");
+                var step = new[] { -120, 120, -40, 40, 20, -20 }.First(d => Free(area.Left + d));
 
                 var middle = (area.Top + area.Bottom) / 2;
                 Assert.True(SetCursorPos(area.Left + 20, middle));
@@ -99,22 +106,22 @@ namespace LidAwake.WindowsTests
                 PostMessage(window, 0x205, IntPtr.Zero, IntPtr.Zero);
                 Assert.True(Sta.Wait(() => menus == 1, 5));
 
-                // 왼쪽으로 120픽셀 끈다. 놓은 자리로 옮겨 가고, 누른 것으로 치지 않는다.
+                // 빈 곳으로 끈다. 놓은 자리로 옮겨 가고, 누른 것으로 치지 않는다.
                 PostMessage(window, 0x201, new IntPtr(1), IntPtr.Zero);
                 Sta.Wait(() => false, 1);
-                SetCursorPos(area.Left + 20 - 120, middle);
+                SetCursorPos(area.Left + 20 + step, middle);
                 PostMessage(window, 0x200, new IntPtr(1), IntPtr.Zero);
                 Sta.Wait(() => false, 1);
                 PostMessage(window, 0x202, IntPtr.Zero, IntPtr.Zero);
                 Assert.True(Sta.Wait(() => moves.Count == 1, 5)); Assert.Equal(taskbar.Screen, moves[0].Key); Assert.Single(clicks);
-                Assert.True(Sta.Wait(() => BarNative.GetWindowRect(Bar(taskbar), out var now) && Math.Abs(now.Left - (area.Left - 120)) <= 1, 5), "놓은 자리로 옮기지 않음");
+                Assert.True(Sta.Wait(() => BarNative.GetWindowRect(Bar(taskbar), out var now) && Math.Abs(now.Left - (area.Left + step)) <= 1, 5), "놓은 자리로 옮기지 않음");
                 bar.Set(Look(1), true, moves[0].Key, moves[0].Value);
 
                 // 탐색기가 다시 시작하면 막대 창도 함께 없어진다.
                 PostMessage(window, 0x10, IntPtr.Zero, IntPtr.Zero);
                 Assert.True(Sta.Wait(() => Bar(taskbar) != window, 5));
                 Assert.True(Sta.Wait(() => Bar(taskbar) != IntPtr.Zero, 10), "사라진 막대를 다시 붙이지 않음");
-                Assert.True(BarNative.GetWindowRect(Bar(taskbar), out var back)); Assert.InRange(back.Left, area.Left - 121, area.Left - 119);
+                Assert.True(BarNative.GetWindowRect(Bar(taskbar), out var back)); Assert.InRange(back.Left, area.Left + step - 1, area.Left + step + 1);
 
                 bar.Set(Look(0), true, @"\\.\DISPLAY99", 50);
                 Assert.True(Sta.Wait(() => BarNative.GetWindowRect(Bar(taskbar), out var now) && now.Left == area.Left, 5), "없는 화면을 고르면 주 화면의 처음 자리");

@@ -45,6 +45,9 @@ public static int[] Bar(int process) {
     }
     return new int[0];
 }
+[DllImport("user32.dll")] static extern IntPtr WindowFromPoint(long point);
+// 그 자리를 누르면 받을 프로그램
+public static int OwnerAt(int x, int y) { int owner; GetWindowThreadProcessId(WindowFromPoint(((long)y << 32) | (uint)x), out owner); return owner; }
 // 진짜 마우스 입력. dx가 0이면 누르기, 아니면 그만큼 끌기
 public static void Mouse(int x, int y, int dx) {
     SetCursorPos(x, y); System.Threading.Thread.Sleep(200);
@@ -72,7 +75,7 @@ function Set-Lid([int]$ac, [int]$dc) {
 function Wait-For([string]$what, [scriptblock]$test, [int]$seconds = 60) {
     $end = (Get-Date).AddSeconds($seconds)
     while (-not (& $test)) {
-        if ((Get-Date) -gt $end) { throw "시간 초과: $what (덮개 값 $(Get-Lid))" }
+        if ((Get-Date) -gt $end) { Save-Screen 'failed'; throw "시간 초과: $what (덮개 값 $(Get-Lid))" }
         Start-Sleep -Milliseconds 300
     }
     Write-Host "  통과: $what"
@@ -134,6 +137,7 @@ try {
     Wait-For '막대가 작업 표시줄 안에 있음' { (Get-Bar).Count -eq 4 }
     $bar = Get-Bar
     $middle = [int](($bar[1] + $bar[3]) / 2)
+    Assert-That '막대 자리의 마우스는 막대가 받음' ([Smoke.Native]::OwnerAt($bar[0] + 40, $middle) -eq $app.Id)
     $open = Test-Panel
     [Smoke.Native]::Mouse($bar[0] + 40, $middle, 0)
     Wait-For '막대를 누르면 패널이 열리거나 닫힘' { (Test-Panel) -ne $open } 10
@@ -143,8 +147,10 @@ try {
     if (-not (Test-Panel)) { Start-Sleep 1; [Smoke.Native]::Mouse($bar[0] + 40, $middle, 0); Wait-For '패널 열림' { Test-Panel } 10 }
     Start-Sleep 1
     Save-Screen 'desktop-bar'
-    [Smoke.Native]::Mouse($bar[0] + 40, $middle, -150)
-    Wait-For '끌면 놓은 자리로 옮김' { $now = Get-Bar; $now.Count -eq 4 -and [Math]::Abs($now[0] - ($bar[0] - 150)) -le 2 } 10
+    $step = if ($bar[0] -lt 200) { 60 } else { -60 }
+    [Smoke.Native]::Mouse($bar[0] + 40, $middle, $step)
+    Wait-For '끌면 자리가 바뀜' { $now = Get-Bar; $now.Count -eq 4 -and $now[0] -ne $bar[0] } 10
+    $moved = Get-Bar
     Wait-For '옮긴 자리를 저장함' { (Read-Data 'settings.json') -match '"BarX":\d+' } 10
     Save-Screen 'desktop-bar-moved'
     # 탐색기를 끄면 열어 둔 폴더 창이 닫히므로 GitHub의 시험 PC에서만 한다.
@@ -152,7 +158,7 @@ try {
         Get-Process explorer | Stop-Process -Force
         Start-Sleep 2
         if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe }
-        Wait-For '탐색기가 다시 시작해도 막대가 돌아옴' { $now = Get-Bar; $now.Count -eq 4 -and [Math]::Abs($now[0] - ($bar[0] - 150)) -le 2 }
+        Wait-For '탐색기가 다시 시작해도 막대가 돌아옴' { $now = Get-Bar; $now.Count -eq 4 -and [Math]::Abs($now[0] - $moved[0]) -le 2 }
         Assert-That '그동안 덮개 값 그대로' ((Get-Lid) -eq '0,0')
         Save-Screen 'desktop-bar-again'
     }

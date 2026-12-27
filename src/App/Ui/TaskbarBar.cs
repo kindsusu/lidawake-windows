@@ -35,7 +35,7 @@ namespace LidAwake.Ui
     /// <summary>
     /// 작업 표시줄 안에 붙는 막대. Windows에는 앱이 막대를 넣는 정식 방법이 없어, 투명 창을 작업 표시줄의 자식 창으로 붙인다.
     /// 자식 창은 탐색기와 입력 처리를 함께 쓰므로, 앱이나 탐색기 한쪽이 느려져도 서로 멈추지 않게 전용 스레드에서 돌린다.
-    /// 붙일 수 없으면(세로 작업 표시줄, 빈자리 없음) 조용히 숨는다. 알림 영역 아이콘은 그대로 남아 있다.
+    /// 붙일 수 없으면(세로 작업 표시줄, 앱 아이콘이 가득 참) 조용히 숨는다. 알림 영역 아이콘은 그대로 남아 있다.
     /// </summary>
     internal sealed class TaskbarBar : IDisposable
     {
@@ -57,6 +57,11 @@ namespace LidAwake.Ui
         private Surface? bar, ghost;
         private Spot? spot;
         private UiNative.Point grab, origin;
+        private TaskbarItems? items;
+        private IntPtr itemsOf;
+        private bool reading;
+        private int readAgain, sinceRead;
+        private long openWindows;
 
         /// <summary>눌렀다. 막대의 화면 자리(픽셀)를 함께 보낸다.</summary>
         public event Action<UiNative.Rect>? Clicked;
@@ -75,7 +80,7 @@ namespace LidAwake.Ui
                     // 막대가 잘못돼도 앱은 계속 돌아야 한다. 덮개 설정을 되돌릴 책임이 앱에 있다.
                     loop.UnhandledException += (_, e) => { Report(e.Exception); e.Handled = true; };
                     // 탐색기가 다시 시작하거나 모니터를 빼면 작업 표시줄과 함께 막대도 사라진다. 주기적으로 확인해 다시 붙인다.
-                    watch = new DispatcherTimer(TimeSpan.FromSeconds(3), DispatcherPriority.Background, (_, __) => Check(), loop);
+                    watch = new DispatcherTimer(TimeSpan.FromSeconds(3), DispatcherPriority.Background, (_, __) => Watch(), loop);
                     escape = new DispatcherTimer(DispatcherPriority.Input, loop) { Interval = TimeSpan.FromMilliseconds(50) };
                     escape.Tick += (_, __) => { if ((BarNative.GetAsyncKeyState(0x1B) & 0x8001) != 0) StopDrag(); };
                     ready.Set();
@@ -121,11 +126,41 @@ namespace LidAwake.Ui
             public bool SameSize(Spot? other) => other != null && Width == other.Width && Height == other.Height && Scale == other.Scale;
         }
 
+        /// <summary>창이 새로 열리거나 닫히면 앱 아이콘도 움직인다. 그때와 30초마다 아이콘 자리를 다시 읽는다.</summary>
+        private void Watch()
+        {
+            if (closed || dragging || !shown) return;
+            var now = BarNative.OpenWindows();
+            // 아이콘이 미끄러지는 중에 읽을 수 있어 한 번 더 읽는다.
+            if (now != openWindows) { openWindows = now; readAgain = 2; }
+            if (itemsOf != IntPtr.Zero && (readAgain > 0 || ++sinceRead >= 10)) Read(itemsOf);
+            Check();
+        }
+
+        private void Read(IntPtr window)
+        {
+            var on = reading ? null : Taskbar.All().FirstOrDefault(t => t.Handle == window);
+            if (on == null) return;
+            reading = true; sinceRead = 0;
+            if (readAgain > 0) readAgain--;
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                var found = TaskbarItems.Read(on);
+                loop.BeginInvoke(new Action(() =>
+                {
+                    reading = false;
+                    if (itemsOf == window) items = found;
+                    Check();
+                }));
+            });
+        }
+
         private void Check()
         {
             if (closed || dragging) return;
-            var next = shown && look != null ? Find() : null;
-            if (next == null) { Remove(); return; }
+            var waiting = false;
+            var next = shown && look != null ? Find(out waiting) : null;
+            if (next == null) { if (!waiting) Remove(); return; }
 
             var fresh = bar == null || bar.Handle == IntPtr.Zero || BarNative.GetParent(bar.Handle) != next.Taskbar;
             if (fresh)
@@ -141,8 +176,10 @@ namespace LidAwake.Ui
             if (fresh) bar!.Show();
         }
 
-        private Spot? Find()
+        /// <param name="waiting">아이콘 자리를 아직 몰라 기다리는 중. 몇 분의 1초면 끝난다.</param>
+        private Spot? Find(out bool waiting)
         {
+            waiting = false;
             var all = Taskbar.All();
             var chosen = all.FirstOrDefault(t => t.Screen == screen);
             // 모니터를 빼 두었으면 주 화면에 두되 저장한 자리는 지우지 않는다. 다시 꽂으면 돌아간다.
@@ -150,13 +187,18 @@ namespace LidAwake.Ui
             chosen = chosen ?? all.FirstOrDefault(t => t.Primary);
             if (chosen == null || chosen.Area.Width <= chosen.Area.Height) return null;
 
+            if (itemsOf != chosen.Handle) { itemsOf = chosen.Handle; items = null; }
+            if (items == null) { waiting = true; Read(chosen.Handle); return null; }
+
             var scale = Math.Max(1, BarNative.GetDpiForWindow(chosen.Handle) / 96.0);
             int Pixels(double length) => (int)Math.Round(length * scale);
             var place = new Spot { Taskbar = chosen.Handle, Scale = scale, Width = Pixels(BarArt.Width), Height = Math.Min(Pixels(BarArt.Height), chosen.Area.Height) };
             var tray = BarNative.FindWindowEx(chosen.Handle, IntPtr.Zero, "TrayNotifyWnd", null);
             var right = tray != IntPtr.Zero && BarNative.GetWindowRect(tray, out var trayArea) && trayArea.Width > 0
                 ? trayArea.Left - chosen.Area.Left - Pixels(Margin) : chosen.Area.Width - Pixels(ClockRoom);
-            var x = BarPlace.Find(asked && wanted != null ? Pixels(wanted.Value) : (int?)null, place.Width, Pixels(Margin / 2), right - place.Width, Others(chosen), Pixels(Margin / 2));
+            if (items.Tray != null) right = Math.Min(right, items.Tray.Value - Pixels(Margin));
+            var x = BarPlace.Find(asked && wanted != null ? Pixels(wanted.Value) : (int?)null, place.Width, Pixels(Margin / 2), right - place.Width,
+                Others(chosen), items.Icons, Pixels(Margin / 2));
             if (x == null) return null;
             place.X = x.Value;
             place.Y = (chosen.Area.Height - place.Height) / 2;
@@ -377,6 +419,8 @@ namespace LidAwake.Ui
         [DllImport("user32.dll")] public static extern IntPtr GetCapture();
         [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static extern bool ReleaseCapture();
         [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int key);
+        private delegate bool EachWindow(IntPtr window, IntPtr data);
+        [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool EnumWindows(EachWindow each, IntPtr data);
         [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
         [DllImport("kernel32.dll")] private static extern uint GetCurrentProcessId();
         [DllImport("user32.dll", EntryPoint = "LoadCursorW")] private static extern IntPtr LoadCursor(IntPtr instance, IntPtr name);
@@ -391,6 +435,14 @@ namespace LidAwake.Ui
         [DllImport("gdi32.dll")] private static extern IntPtr SelectObject(IntPtr device, IntPtr item);
         [DllImport("gdi32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool DeleteObject(IntPtr item);
         [DllImport("gdi32.dll")] private static extern IntPtr CreateDIBSection(IntPtr device, ref BitmapHeader header, uint usage, out IntPtr bits, IntPtr section, uint offset);
+
+        /// <summary>보이는 창이 달라졌는지 알아보는 값. 창의 이름이나 내용은 읽지 않는다.</summary>
+        public static long OpenWindows()
+        {
+            long sum = 0;
+            EnumWindows((window, _) => { if (IsWindowVisible(window)) sum += window.ToInt64() * 31 + 1; return true; }, IntPtr.Zero);
+            return sum;
+        }
 
         /// <summary>창을 만든 프로그램의 번호. 창을 주지 않으면 이 앱</summary>
         public static uint ProcessOf(IntPtr window)
