@@ -98,7 +98,7 @@ try {
     Stop-Process -Id $app.Id -Force; $app.WaitForExit()
     $app = Start-Process $Exe -PassThru
     Wait-For '복구 후 다시 켜짐' { ((Get-Lid) -eq '0,0') -and ((Get-Content (Join-Path $data 'usage.json') -Raw -Encoding UTF8) -match '남은 덮개 설정 복구') }
-    $window = [Smoke.Native]::FindWindow($null, 'LidAwake')
+    $window = [Smoke.Native]::FindWindow([NullString]::Value, 'LidAwake')
     Assert-That '앱의 숨은 창을 찾음' ($window -ne [IntPtr]::Zero)
     [Smoke.Native]::PostMessage($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
     Assert-That '정상 종료됨' ($app.WaitForExit(15000))
