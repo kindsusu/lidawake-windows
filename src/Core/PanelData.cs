@@ -35,6 +35,8 @@ namespace LidAwake.Core
         public string EndLabel = "";
         /// <summary>작업 표시줄 막대의 두 줄. 좁은 자리라 상태와 덮개를 닫아도 되는지만 알린다.</summary>
         public string BarText = "꺼짐", BarDetail = "깨어있기";
+        /// <summary>막대의 그림을 세모로 바꿔 덮개를 닫기 전에 보게 한다.</summary>
+        public bool BarWarning;
         /// <summary>적용 중인 프로필 이름. 손으로 바꿨으면 "사용자 설정"</summary>
         public string Profile = "";
         public IReadOnlyDictionary<string, string> ProfileSummaries = new Dictionary<string, string>();

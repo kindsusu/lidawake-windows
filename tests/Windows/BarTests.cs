@@ -22,13 +22,15 @@ namespace LidAwake.WindowsTests
 
         private static readonly (AwakeIcon Icon, string Text, string Detail)[] Looks =
         {
-            (AwakeIcon.Moon, "꺼짐", "깨어있기"), (AwakeIcon.Sunrise, "켜짐", "덮개 닫아도 유지"), (AwakeIcon.Sunrise, "7시간 59분 남음", "덮개 닫아도 유지"),
-            (AwakeIcon.Sun, "45분 남음", "덮개 열어야 유지"), (AwakeIcon.Bag, "이동 모드", "깨어있기 멈춤"), (AwakeIcon.Warning, "확인 필요", "덮개 닫으면 안 됨"),
-            (AwakeIcon.Warning, "확인 필요", "덮개 설정 복구"), (AwakeIcon.Warning, "꺼짐", "덮개 설정 모름")
+            (AwakeIcon.Moon, "꺼짐", "덮개 닫으면 멈춤"), (AwakeIcon.Sunrise, "켜짐", "덮개 닫아도 유지"), (AwakeIcon.Sunrise, "7시간 59분 남음", "덮개 닫아도 유지"),
+            (AwakeIcon.Sun, "45분 남음", "덮개 열어 두세요"), (AwakeIcon.Bag, "이동 모드", "깨어있기 멈춤"), (AwakeIcon.Warning, "45분 남음", "닫으면 멈출 수도"),
+            (AwakeIcon.Warning, "켜짐", "덮개 열어 두세요"), (AwakeIcon.Warning, "설정 복구 필요", "안 잠들 수 있음"), (AwakeIcon.Warning, "확인 필요", "켜지지 않음"),
+            (AwakeIcon.Warning, "꺼짐", "덮개 설정 모름"), (AwakeIcon.Moon, "꺼짐", "닫아도 안 잠듦"), (AwakeIcon.Sun, "켜짐", "잠자기 방지"),
+            (AwakeIcon.Sunrise, "7시간 59분 남음", "덮개 닫아도 유지")
         };
 
-        private static BarLook Look(int i, bool light = false) =>
-            BarLook.On(new PanelData { Icon = Looks[i].Icon, BarText = Looks[i].Text, BarDetail = Looks[i].Detail }, light);
+        private static BarLook Look(int i, bool light = false) => BarLook.On(new PanelData
+            { Icon = Looks[i].Icon, BarText = Looks[i].Text, BarDetail = Looks[i].Detail, BarWarning = Looks[i].Icon == AwakeIcon.Warning }, light);
 
         private static IntPtr Bar(Taskbar on)
         {
@@ -63,10 +65,19 @@ namespace LidAwake.WindowsTests
             var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(result));
             using (var file = File.Create(Path.Combine(UiTests.Screens, "bar.png"))) png.Save(file);
 
+            // 낮은 작업 표시줄(한 줄): 덮개를 닫으면 안 되는 상태는 남은 시간 대신 그 말을 보인다.
+            var low = new[] { 1, 3, 5 }.Select(i => BarArt.Draw(Look(i, true), 132, 30, 1, BarMode.Rest)).ToArray();
+            var lows = new DrawingVisual();
+            using (var canvas = lows.RenderOpen())
+                for (var i = 0; i < low.Length; i++) { canvas.DrawRectangle(Brushes.Gainsboro, null, new Rect(i * 140, 0, 140, 30)); canvas.DrawImage(low[i], new Rect(i * 140 + 4, 0, 132, 30)); }
+            var strip = new RenderTargetBitmap(420, 30, 96, 96, PixelFormats.Pbgra32); strip.Render(lows);
+            png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(strip));
+            using (var file = File.Create(Path.Combine(UiTests.Screens, "bar-low.png"))) png.Save(file);
+
             foreach (var look in Looks)
             {
                 Assert.InRange(BarArt.Line(look.Text, 12, FontWeights.SemiBold, Colors.White, 1000).Width, 1, BarArt.Room);
-                Assert.InRange(BarArt.Line(look.Detail, 11, FontWeights.Normal, Colors.White, 1000).Width, 1, BarArt.Room);
+                Assert.InRange(BarArt.Line(look.Detail, 12, FontWeights.SemiBold, Colors.White, 1000).Width, 1, BarArt.Room);
             }
             Assert.InRange(BarArt.Line("12시간 59분 남음", 12, FontWeights.SemiBold, Colors.White, BarArt.Room).Width, 1, BarArt.Room + 1);
         });

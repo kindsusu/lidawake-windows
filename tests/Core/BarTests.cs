@@ -79,7 +79,7 @@ namespace LidAwake.CoreTests
         {
             var pc = new Laptop();
             var off = pc.Engine.Snapshot();
-            Assert.Equal("꺼짐", off.BarText); Assert.Equal("깨어있기", off.BarDetail);
+            Assert.Equal("꺼짐", off.BarText); Assert.Equal("덮개 닫으면 멈춤", off.BarDetail);
 
             pc.Engine.Activate();
             Assert.Equal("켜짐", pc.Engine.Snapshot().BarText); Assert.Equal("덮개 닫아도 유지", pc.Engine.Snapshot().BarDetail);
@@ -89,9 +89,32 @@ namespace LidAwake.CoreTests
             Assert.Equal("켜짐", pc.Engine.Snapshot().BarText);
 
             pc.Engine.SetLidMode(false);
-            Assert.Equal("덮개 열어야 유지", pc.Engine.Snapshot().BarDetail);
+            Assert.Equal("덮개 열어 두세요", pc.Engine.Snapshot().BarDetail); Assert.False(pc.Engine.Snapshot().BarWarning);
             pc.Engine.SetTravel(true);
-            Assert.Equal("이동 모드", pc.Engine.Snapshot().BarText);
+            Assert.Equal("이동 모드", pc.Engine.Snapshot().BarText); Assert.Equal("깨어있기 멈춤", pc.Engine.Snapshot().BarDetail);
+        }
+
+        [Fact]
+        public void 막대는_닫아도_된다고_잘못_알리지_않는다()
+        {
+            // 모던 스탠바이 노트북을 배터리로 쓰면 Windows가 멈출 수 있다.
+            var pc = new Laptop();
+            pc.Power.ModernStandby = true; pc.Power.Set(80, false);
+            pc.Engine.Activate();
+            Assert.Equal("닫으면 멈출 수도", pc.Engine.Snapshot().BarDetail); Assert.True(pc.Engine.Snapshot().BarWarning);
+            pc.Power.Set(80, true);
+            Assert.Equal("덮개 닫아도 유지", pc.Engine.Snapshot().BarDetail); Assert.False(pc.Engine.Snapshot().BarWarning);
+
+            // 충전기를 연결한 동안만 유지하기로 했는데 충전기가 빠졌다.
+            pc = new Laptop();
+            pc.Settings.OnlyOnAC = true; pc.Power.Set(80, false);
+            pc.Engine.Activate();
+            Assert.Equal("덮개 열어 두세요", pc.Engine.Snapshot().BarDetail); Assert.True(pc.Engine.Snapshot().BarWarning);
+
+            // 꺼져 있어도 Windows 설정 때문에 잠들지 않는다.
+            pc = new Laptop();
+            pc.Lid.AC = pc.Lid.DC = 0;
+            Assert.Equal("꺼짐", pc.Engine.Snapshot().BarText); Assert.Equal("닫아도 안 잠듦", pc.Engine.Snapshot().BarDetail);
         }
 
         [Fact]

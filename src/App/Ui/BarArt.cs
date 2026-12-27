@@ -10,7 +10,7 @@ namespace LidAwake.Ui
     /// <summary>작업 표시줄 막대에 보일 내용과 색. 화면 스레드에서 만들어 막대 스레드로 넘긴다.</summary>
     internal sealed class BarLook : IEquatable<BarLook>
     {
-        private BarLook(PanelData data) { Icon = data.Icon; Warning = data.Icon == AwakeIcon.Warning; Text = data.BarText; Detail = data.BarDetail; }
+        private BarLook(PanelData data) { Warning = data.BarWarning; Icon = Warning ? AwakeIcon.Warning : data.Icon; Text = data.BarText; Detail = data.BarDetail; }
 
         public AwakeIcon Icon { get; }
         /// <summary>아이콘을 주의 색으로 그릴지. 색을 못 보더라도 세모 모양과 글자로 알 수 있다.</summary>
@@ -74,8 +74,9 @@ namespace LidAwake.Ui
 
             var room = width - (TextLeft + Side / 2) * scale;
             var first = Line(look.Text, 12 * scale, FontWeights.SemiBold, look.Ink, room);
-            // 낮은 작업 표시줄에는 한 줄만 넣는다.
-            var second = height < OneLine * scale ? null : Line(look.Detail, 11 * scale, FontWeights.Normal, Fade(look.Ink, 0xD0), room);
+            var second = Line(look.Detail, 12 * scale, look.Warning ? FontWeights.SemiBold : FontWeights.Normal, look.Ink, room);
+            // 낮은 작업 표시줄에는 한 줄만 들어간다. 덮개를 닫으면 안 되는 상태면 남은 시간보다 그 말이 먼저다.
+            if (height < OneLine * scale) { if (look.Warning || look.Icon == AwakeIcon.Sun) first = second; second = null; }
             var top = Math.Round((height - first.Height - (second?.Height ?? 0)) / 2);
             canvas.DrawText(first, new Point(Math.Round(TextLeft * scale), top));
             if (second != null) canvas.DrawText(second, new Point(Math.Round(TextLeft * scale), Math.Round(top + first.Height)));
