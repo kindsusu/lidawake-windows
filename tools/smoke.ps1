@@ -18,7 +18,7 @@ $env:LIDAWAKE_DATA = $data
 New-Item $data -ItemType Directory | Out-Null
 
 function Get-Lid {
-    $values = @(& powercfg /q SCHEME_CURRENT SUB_BUTTONS LIDACTION | Where-Object { $_ -match '0x' } | Select-Object -Last 2 | ForEach-Object { [Convert]::ToInt32(($_ -replace '.*0x', '').Trim(), 16) })
+    $values = @(& powercfg /qh SCHEME_CURRENT SUB_BUTTONS LIDACTION | Where-Object { $_ -match '0x' } | Select-Object -Last 2 | ForEach-Object { [Convert]::ToInt32(($_ -replace '.*0x', '').Trim(), 16) })
     if ($values.Count -ne 2) { throw '덮개 값을 읽지 못함' }
     "$($values[0]),$($values[1])"
 }

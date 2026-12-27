@@ -56,7 +56,7 @@ namespace LidAwake.WindowsTests
         }
 
         /// <summary>앱 코드와 다른 길(powercfg)로 읽은 덮개 동작 값. [충전기, 배터리]</summary>
-        public static uint[] LidIndexes(Guid scheme) => Run("powercfg.exe", $"/q {scheme} SUB_BUTTONS LIDACTION")
+        public static uint[] LidIndexes(Guid scheme) => Run("powercfg.exe", $"/qh {scheme} SUB_BUTTONS LIDACTION")
             .Split('\n').Where(l => l.Contains("0x")).Reverse().Take(2).Reverse()   // 화면 언어와 상관없이 마지막 두 줄이 지금 값이다
             .Select(l => Convert.ToUInt32(l.Substring(l.LastIndexOf("0x", StringComparison.Ordinal) + 2).Trim(), 16)).ToArray();
 

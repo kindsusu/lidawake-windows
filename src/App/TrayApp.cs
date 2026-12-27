@@ -7,6 +7,7 @@ using LidAwake.Core;
 using LidAwake.Native;
 using LidAwake.Ui;
 using Forms = System.Windows.Forms;
+using Trigger = LidAwake.Core.Trigger;
 
 namespace LidAwake
 {

@@ -15,8 +15,8 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
       - run: dotnet test tests/Core/LidAwake.CoreTests.csproj -c Release
@@ -26,8 +26,8 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
 
@@ -36,7 +36,7 @@ jobs:
         run: |
           [Environment]::OSVersion.VersionString
           powercfg /a
-          powercfg /q SCHEME_CURRENT SUB_BUTTONS LIDACTION
+          powercfg /qh SCHEME_CURRENT SUB_BUTTONS LIDACTION
           try { Get-Counter -ListSet 'Thermal Zone Information' | Format-List CounterSetName, Description, Paths } catch { "발열 카운터 없음: $_" }
           Add-Type -AssemblyName System
           try {
@@ -57,7 +57,7 @@ jobs:
 
       - name: 산출물 올리기
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: LidAwake-windows
           path: |
@@ -68,7 +68,7 @@ jobs:
 
       - name: 시험 기록과 화면 올리기
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-results
           path: TestResults

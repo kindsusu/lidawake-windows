@@ -111,7 +111,7 @@ Windows의 '덮개를 닫을 때' 값은 앱이 꺼져도 시스템에 남습니
 PowerShell이나 명령 프롬프트에 붙여 넣습니다. 마지막 두 줄이 충전기(AC)·배터리(DC) 값입니다. `0`은 아무 것도 안 함, `1`은 절전, `2`는 최대 절전, `3`은 종료입니다.
 
 ```powershell
-powercfg /q SCHEME_CURRENT SUB_BUTTONS LIDACTION
+powercfg /qh SCHEME_CURRENT SUB_BUTTONS LIDACTION
 ```
 
 ### 앱 없이 손으로 되돌리기
