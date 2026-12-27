@@ -182,7 +182,7 @@ Windows와 [.NET SDK 10](https://dotnet.microsoft.com/download)이 필요합니�
 .\tools\smoke.ps1 -Force  # 만든 exe를 실제로 띄워 강제 종료·복구·막대 누르기까지 확인(마우스를 움직임)
 ```
 
-`tests\Windows`의 시험은 이 PC의 덮개 값을 잠깐 바꿨다가 되돌립니다. `tests\Core`는 전원 설정을 건드리지 않고 맥·리눅스에서도 돌아갑니다.
+`tests\Windows`와 `smoke.ps1`은 이 PC의 덮개 값을 잠깐 바꿨다가 되돌립니다. 시작하기 전에 깨어있기를 종료하세요. `smoke.ps1`은 바탕화면 전체를 `TestResults` 폴더에 그림으로 저장하니 남에게 보낼 때 주의하세요. `tests\Core`는 전원 설정을 건드리지 않고 맥·리눅스에서도 돌아갑니다.
 
 | 위치 | 내용 |
 |---|---|
