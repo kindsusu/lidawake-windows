@@ -110,7 +110,7 @@
         </DockPanel>
 
         <!-- 첫 화면. 오른쪽 여백 12는 스크롤 막대 자리다. -->
-        <ScrollViewer x:Name="HomePage" Grid.Row="1" Margin="0,0,-13,0" Focusable="False" HorizontalScrollBarVisibility="Disabled"
+        <ScrollViewer x:Name="HomePage" Style="{DynamicResource Page}" Grid.Row="1" Margin="0,0,-13,0" Focusable="False" HorizontalScrollBarVisibility="Disabled"
                       VerticalScrollBarVisibility="Auto" Visibility="{Binding IsHome, Converter={StaticResource Show}}">
           <StackPanel Margin="0,1,13,4">
 
@@ -237,7 +237,7 @@
         </ScrollViewer>
 
         <!-- 최근 기록. 누를 것이 없는 화면이라 스크롤 영역이 초점을 받아 방향키로 읽을 수 있게 한다. -->
-        <ScrollViewer x:Name="HistoryPage" Grid.Row="1" Margin="0,0,-13,0" Focusable="True" FocusVisualStyle="{DynamicResource FocusRing}" HorizontalScrollBarVisibility="Disabled"
+        <ScrollViewer x:Name="HistoryPage" Style="{DynamicResource Page}" Grid.Row="1" Margin="0,0,-13,0" Focusable="True" FocusVisualStyle="{DynamicResource FocusRing}" HorizontalScrollBarVisibility="Disabled"
                       VerticalScrollBarVisibility="Auto" AutomationProperties.Name="최근 기록" Visibility="{Binding IsHistory, Converter={StaticResource Show}}">
           <StackPanel Margin="3,1,13,4">
             <DockPanel>
@@ -257,7 +257,7 @@
         </ScrollViewer>
 
         <!-- 작업 프로필 -->
-        <ScrollViewer x:Name="ProfilesPage" Grid.Row="1" Margin="0,0,-13,0" Focusable="False" HorizontalScrollBarVisibility="Disabled"
+        <ScrollViewer x:Name="ProfilesPage" Style="{DynamicResource Page}" Grid.Row="1" Margin="0,0,-13,0" Focusable="False" HorizontalScrollBarVisibility="Disabled"
                       VerticalScrollBarVisibility="Auto" Visibility="{Binding IsProfiles, Converter={StaticResource Show}}">
           <StackPanel Margin="0,1,13,4">
             <ItemsControl ItemsSource="{Binding Profiles}" ItemTemplate="{StaticResource ProfileLine}" Focusable="False" />
@@ -282,7 +282,7 @@
         </ScrollViewer>
 
         <!-- 연결한 작업 -->
-        <ScrollViewer x:Name="JobsPage" Grid.Row="1" Margin="0,0,-13,0" Focusable="False" HorizontalScrollBarVisibility="Disabled"
+        <ScrollViewer x:Name="JobsPage" Style="{DynamicResource Page}" Grid.Row="1" Margin="0,0,-13,0" Focusable="False" HorizontalScrollBarVisibility="Disabled"
                       VerticalScrollBarVisibility="Auto" Visibility="{Binding IsJobs, Converter={StaticResource Show}}">
           <StackPanel Margin="3,1,13,4">
             <DockPanel>
@@ -313,7 +313,7 @@
         </ScrollViewer>
 
         <!-- 배터리·발열 보호 -->
-        <ScrollViewer x:Name="ProtectionPage" Grid.Row="1" Margin="0,0,-13,0" Focusable="False" HorizontalScrollBarVisibility="Disabled"
+        <ScrollViewer x:Name="ProtectionPage" Style="{DynamicResource Page}" Grid.Row="1" Margin="0,0,-13,0" Focusable="False" HorizontalScrollBarVisibility="Disabled"
                       VerticalScrollBarVisibility="Auto" Visibility="{Binding IsProtection, Converter={StaticResource Show}}">
           <StackPanel Margin="3,1,13,4">
             <DockPanel>

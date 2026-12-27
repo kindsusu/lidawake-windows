@@ -370,6 +370,22 @@
     </Setter>
   </Style>
 
+  <!-- 패널의 쪽. 스크롤 막대를 오른쪽 여백 위에 겹쳐, 막대가 생기거나 사라져도 내용 폭이 바뀌지 않게 한다. -->
+  <Style x:Key="Page" TargetType="ScrollViewer">
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ScrollViewer">
+          <Grid>
+            <ScrollContentPresenter x:Name="PART_ScrollContentPresenter" CanContentScroll="{TemplateBinding CanContentScroll}" />
+            <ScrollBar x:Name="PART_VerticalScrollBar" HorizontalAlignment="Right" Maximum="{TemplateBinding ScrollableHeight}"
+                       ViewportSize="{TemplateBinding ViewportHeight}" Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}"
+                       Value="{Binding VerticalOffset, Mode=OneWay, RelativeSource={RelativeSource TemplatedParent}}" />
+          </Grid>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <!-- 작업 고르기 목록 -->
   <Style x:Key="Check" TargetType="CheckBox">
     <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />

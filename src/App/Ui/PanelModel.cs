@@ -206,7 +206,8 @@ namespace LidAwake.Ui
 
         public string Profile => Words.Keep(data.Profile);
         public string? ProfileTip => Tip(data.Profile);
-        public string Protection => Words.Keep(data.Protection);
+        /// <summary>좁은 칸이라 배터리와 발열을 한 줄씩 보여 준다.</summary>
+        public string Protection => Words.Keep(data.Protection.Replace(" · ", "\n"));
         public string? ProtectionTip => Tip(data.Protection);
         public string ProtectionText => Words.Keep(data.ProtectionDetail);
         public string Estimate => Words.Keep(data.Estimate);
