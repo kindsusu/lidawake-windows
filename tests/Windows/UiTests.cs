@@ -7,6 +7,7 @@ using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -34,21 +35,24 @@ namespace LidAwake.WindowsTests
             {
                 Title = "덮개 닫아도 유지", Detail = "Windows 덮개 설정 확인됨", Icon = AwakeIcon.Sunrise, Active = true, Mode = SessionMode.Manual, Profile = "개발",
                 ProfileSummaries = AwakeProfile.Names.ToDictionary(n => n, n => AwakeProfile.Default(n)!.Summary),
-                Estimate = "충전기 연결 중", Today = "유지 1시간 25분 · 배터리 3%p 소모", Protection = "20% 미만 · 발열 지원 안 됨",
+                Estimate = "충전기 연결 중", Today = "유지 1시간 25분 · 배터리 3%p 소모", Protection = "20% 미만이면 끔 · 발열 지원 안 됨",
+                ProtectionDetail = "배터리가 20% 아래로 내려가면 깨어있기를 끕니다.\n발열 보호는 이 노트북에서 쓸 수 없습니다.",
                 History = Enumerable.Range(0, 50).Select(i => $"12.27 {9 + i / 6:00}:{i % 6 * 10:00}  " + new[] { "직접 켜기", "타이머 종료 10분 전", "연결한 작업 모두 완료", "자동 켜기", "시간 종료" }[i % 5]).ToArray()
             };
             switch (name)
             {
                 case "timer": d.Mode = SessionMode.Timer; d.TimeLeft = "10분"; d.EndLabel = "16:30 종료 예정 · 곧 종료됩니다"; break;
-                case "long": d.Mode = SessionMode.Timer; d.TimeLeft = "7:59"; d.EndLabel = "12월 28일 06:30 종료 예정"; d.Display = true; break;
+                case "long": d.Mode = SessionMode.Timer; d.TimeLeft = "7시간 59분"; d.EndLabel = "12월 28일 06:30 종료 예정"; d.Display = true; break;
                 case "jobs": d.Mode = SessionMode.Jobs; d.Jobs = new[] { "ffmpeg · 3211", "python · 4079", "아주-긴-이름의-빌드-도구-프로세스-이름-예시입니다 · 40790" }; break;
                 case "auto": d.Mode = SessionMode.Auto; d.AutoReason = "Codex (ChatGPT), Claude 실행 중"; d.Estimate = "20%까지 약 1시간 43분";
-                    d.Caution = "이 노트북(모던 스탠바이)은 배터리에서 Windows가 유지를 끊을 수 있습니다. 중요한 작업은 충전기를 연결하세요."; break;
+                    d.Caution = "배터리로 쓰는 동안에는 Windows가 작업을 멈출 수 있습니다. 중요한 작업은 충전기를 연결하세요."; break;
+                case "open": d.Title = "덮개를 열어 둔 동안만 유지"; d.Detail = "충전기를 연결해야 덮개 유지"; d.Icon = AwakeIcon.Sun; d.Warning = true; break;
+                case "blocked": d.Title = "덮개를 열어 둔 동안만 유지"; d.Detail = "회사 정책 때문에 덮개 설정을 바꿀 수 없음"; d.Icon = AwakeIcon.Warning; d.Warning = true; break;
                 case "travel": d.Active = false; d.Mode = SessionMode.Off; d.Travel = true; d.Warning = true; d.Title = "이동 모드"; d.Detail = "이 앱의 잠자기 방지 해제됨"; d.Icon = AwakeIcon.Bag;
                     d.OtherAwake = "다른 앱이 잠자기를 막고 있습니다."; break;
                 case "recovery": d.Active = false; d.Mode = SessionMode.Off; d.NeedsRecovery = true; d.Warning = true; d.Title = "설정 복구 필요"; d.Detail = "덮개 설정이 되돌아왔는지 확인하지 못함"; d.Icon = AwakeIcon.Warning; break;
                 case "off": d.Active = false; d.Mode = SessionMode.Off; d.Title = "깨어있기 꺼짐"; d.Detail = "잠자기 방지 해제됨"; d.Icon = AwakeIcon.Moon; d.Estimate = "켜면 예상 시간 측정";
-                    d.AutoReason = "마지막 종료 · 시간 종료 (15:02)"; d.Profile = "사용자 설정"; d.History = new string[0]; break;
+                    d.AutoReason = "15:02에 꺼짐 · 시간 종료"; d.Profile = "사용자 설정"; d.History = new string[0]; break;
             }
             return d;
         }
@@ -73,12 +77,59 @@ namespace LidAwake.WindowsTests
         {
             if (PresentationSource.FromVisual(root) == null) Arrange(root); else root.UpdateLayout();
             Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            Assert.True(BrokenWords(root) == "", $"{name}: 낱말 가운데서 줄이 바뀜 → {BrokenWords(root)}");
             var bitmap = new RenderTargetBitmap((int)Math.Ceiling(root.ActualWidth * scale), (int)Math.Ceiling(root.ActualHeight * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
             bitmap.Render(root);
             var png = new PngBitmapEncoder();
             png.Frames.Add(BitmapFrame.Create(bitmap));
             using (var file = File.Create(Path.Combine(Screens, name + ".png"))) png.Save(file);
         }
+
+        /// <summary>한글 낱말 가운데서 줄이 바뀐 곳을 찾는다.</summary>
+        private static string BrokenWords(DependencyObject root)
+        {
+            var found = new List<string>();
+            foreach (var block in All<TextBlock>(root).Where(b => Shown(b) && b.TextWrapping == TextWrapping.Wrap))
+            {
+                var last = ' ';
+                var line = "";
+                double? top = null;
+                for (var at = block.ContentStart.GetInsertionPosition(LogicalDirection.Forward); at != null;)
+                {
+                    var next = at.GetNextInsertionPosition(LogicalDirection.Forward);
+                    if (next == null) break;
+                    var piece = new TextRange(at, next).Text.Replace("\u2060", "");
+                    if (piece.Length > 0)
+                    {
+                        var y = at.GetCharacterRect(LogicalDirection.Forward).Top;
+                        if (top != null && y > top + 4)
+                        {
+                            if (!char.IsWhiteSpace(last) && last != '-' && (Words.Hangul(last) || Words.Hangul(piece[0]))) found.Add(line + "/" + piece);
+                            line = "";
+                        }
+                        top = y;
+                        line += piece;
+                        last = piece[piece.Length - 1];
+                    }
+                    at = next;
+                }
+            }
+            return string.Join(", ", found);
+        }
+
+        [Fact]
+        public void 줄바꿈을_막는_문자는_보이지도_자리를_차지하지도_않는다() => Sta.Run(() =>
+        {
+            Assert.Equal("a b", Words.Keep("a b"));
+            Assert.Equal("유\u2060지 중", Words.Keep("유지 중"));
+            foreach (var font in new[] { "Malgun Gothic", "Segoe UI, Malgun Gothic" })
+            {
+                double Wide(string text) => new FormattedText(text, System.Globalization.CultureInfo.GetCultureInfo("ko-KR"), FlowDirection.LeftToRight,
+                    new Typeface(font), 13, Brushes.Black, 1).WidthIncludingTrailingWhitespace;
+                const string sample = "덮개를 닫아도 계속 실행합니다.";
+                Assert.Equal(Wide(sample), Wide(Words.Keep(sample)), 1);
+            }
+        });
 
         private static IEnumerable<T> All<T>(DependencyObject root) where T : DependencyObject
         {
@@ -103,7 +154,7 @@ namespace LidAwake.WindowsTests
             try
             {
                 var panel = new PanelWindow(_ => { });
-                foreach (var scene in new[] { "timer", "long", "jobs", "auto", "travel", "recovery", "off" })
+                foreach (var scene in new[] { "timer", "long", "jobs", "auto", "open", "blocked", "travel", "recovery", "off" })
                 {
                     panel.Update(Scene(scene)); panel.ShowPage("home");
                     Save(panel.Root, $"panel-{look}-{scene}");
@@ -172,7 +223,7 @@ namespace LidAwake.WindowsTests
             try
             {
                 const string text = "켜져 있는 동안 Windows 전원 설정의 '덮개를 닫을 때' 동작을 '아무 것도 안 함'으로 바꾸고, 끄면 원래 값으로 되돌립니다.\n\n설정에서 언제든 바꿀 수 있습니다.";
-                Assert.True(Answer($"dialog-{look}-confirm", "덮개 유지 사용", () => Dialogs.Confirm("덮개를 닫아도 계속 실행할까요?", text, "덮개 유지 사용", "덮개는 그대로 두기")));
+                Assert.True(Answer($"dialog-{look}-confirm", "계속 실행", () => Dialogs.Confirm("덮개를 닫아도 계속 실행할까요?", text, "계속 실행", "원래 설정대로")));
                 Assert.False(Answer($"dialog-{look}-cancel", "취소", () => Dialogs.Confirm("이동 모드를 시작할까요?", text, "이동 모드 시작")));
                 Answer($"dialog-{look}-alert", "확인", () => { Dialogs.Alert("보호 기능 작동 중", "배터리 20% 미만 상태가 해제된 후 다시 켜세요."); return 0; });
                 var jobs = Enumerable.Range(1, 40).Select(i => new JobIdentity(1000 + i, i % 3 == 0 ? "python" : "ffmpeg", i)).ToList();
@@ -196,7 +247,7 @@ namespace LidAwake.WindowsTests
                 Menus.Show(new[]
                 {
                     MenuEntry.Note("깨어있기 꺼짐 · 잠자기 방지 해제됨"), MenuEntry.Item("덮개 닫아도 계속 실행", "toggle:lid", true),
-                    MenuEntry.Item("충전기 연결 중에만 (분리 시 덮개 유지 해제)", "toggle:onlyac", false, true, 1), MenuEntry.Item("발열 자동 끄기 (이 노트북은 지원 안 됨)", "toggle:heat", false, false),
+                    MenuEntry.Item("충전기 연결 중에만 (분리 시 덮개 유지 해제)", "toggle:onlyac", false, true, 1), MenuEntry.Item("고를 수 없는 줄", "toggle:heat", false, false),
                     MenuEntry.Separator(), MenuEntry.Sub("알림", new[] { MenuEntry.Item("전체 알림", "toggle:warn", true) }), MenuEntry.Item("my_app_name", "quit")
                 }, sent.Add, null);
                 var menu = new Func<ContextMenu?>(() => Roots().SelectMany(r => new[] { r }.Concat(All<FrameworkElement>(r))).OfType<ContextMenu>().FirstOrDefault());

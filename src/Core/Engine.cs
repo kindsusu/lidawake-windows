@@ -182,7 +182,7 @@ namespace LidAwake.Core
             var why = reason ?? "직접 끄기";
             var now = utcNow();
             usage.Record(why, now);
-            if (reason != null) lastAutoOff = $"{reason} ({now.ToLocalTime():HH:mm})";
+            if (reason != null) lastAutoOff = $"{now.ToLocalTime():HH:mm}에 꺼짐 · {reason}";
             if (safety) Notify(NoticeKind.Cutoff, "깨어있기 보호 작동", $"{why} 때문에 잠자기 방지를 해제합니다.", $"{why} 때문에 깨어있기를 끕니다");
             // 덮개가 닫힌 채 끝나면 Windows는 덮개 동작을 다시 하지 않으므로, 원래 하려던 절전을 이 앱이 이어서 한다.
             if (original != null) ScheduleSleep(safety ? SleepCause.Safety : SleepCause.Ended, original.Value);
@@ -522,8 +522,6 @@ namespace LidAwake.Core
 
         // ---- 화면 ----
 
-        private static string Clock(int minutes) => $"{minutes / 60}:{minutes % 60:00}";
-
         public PanelData Snapshot()
         {
             var now = utcNow();
@@ -540,17 +538,21 @@ namespace LidAwake.Core
             };
             var battery = power.Battery();
             d.Protection = string.Join(" · ",
-                battery == null ? "배터리 없음" : settings.BatteryGuard ? $"{SessionPolicy.BatteryLimit}% 미만" : "배터리 끔",
-                !settings.HeatGuard ? "발열 끔" : heat.Level == HeatLevel.Unsupported ? "발열 지원 안 됨" : "심한 발열");
+                battery == null ? "배터리 없음" : settings.BatteryGuard ? $"{SessionPolicy.BatteryLimit}% 미만이면 끔" : "배터리 보호 안 함",
+                !settings.HeatGuard ? "발열 보호 안 함" : heat.Level == HeatLevel.Unsupported ? "발열 지원 안 됨" : "뜨거우면 끔");
+            d.ProtectionDetail = (battery == null ? "이 PC에는 배터리가 없습니다."
+                    : settings.BatteryGuard ? $"배터리가 {SessionPolicy.BatteryLimit}% 아래로 내려가면 깨어있기를 끕니다." : "배터리 보호를 꺼 두었습니다.") + "\n"
+                + (!settings.HeatGuard ? "발열 보호를 꺼 두었습니다." : heat.Level == HeatLevel.Unsupported ? "발열 보호는 이 노트북에서 쓸 수 없습니다."
+                    : $"열 때문에 느려진 상태가 {HeatTracker.HotAfter.TotalMinutes:0}분 이어지면 깨어있기를 끕니다.");
             if (Active && autoStarted)
                 d.AutoReason = autoReasons.Count == 0 ? "감지 중" : string.Join(", ", autoReasons) + (settings.Smart ? " · 활동 추정" : " 실행 중");
             else if (!Active)
                 d.AutoReason = suppressAuto && settings.AutoMode ? "현재 감지 대상이 끝날 때까지 자동 켜기 일시 중지"
-                    : lastAutoOff != null ? "마지막 종료 · " + lastAutoOff : "";
+                    : lastAutoOff ?? "";
             if (endsAt != null)
             {
                 var minutes = Math.Max(0, (int)Math.Ceiling((endsAt.Value - now).TotalMinutes));
-                d.TimeLeft = minutes < 60 ? $"{minutes}분" : Clock(minutes);
+                d.TimeLeft = UsageLog.Duration(minutes);
                 if (settings.ShowTime) d.TrayTime = minutes < 100 ? minutes.ToString(CultureInfo.InvariantCulture) : $"{(minutes + 59) / 60}h";
                 var end = endsAt.Value.ToLocalTime();
                 d.EndLabel = (end.Date == now.ToLocalTime().Date ? $"{end:HH:mm}" : $"{end.Month}월 {end.Day}일 {end:HH:mm}")
@@ -564,14 +566,14 @@ namespace LidAwake.Core
             else if (Active && !power.HasLid) State(d, "잠자기 방지 중", "덮개가 없는 PC", AwakeIcon.Sun, false);
             else if (Active && effect == LidEffect.External) State(d, "덮개 닫아도 유지", "Windows 설정이 이미 '아무 것도 안 함'", AwakeIcon.Sunrise, false);
             else if (WantsLidNow && effect == LidEffect.Held) State(d, "덮개 닫아도 유지", "Windows 덮개 설정 확인됨", AwakeIcon.Sunrise, false);
-            else if (WantsLidNow && effect == LidEffect.Blocked) State(d, "덮개 열림만 유지", "회사 정책 때문에 덮개 설정을 바꿀 수 없음", AwakeIcon.Warning, true);
+            else if (WantsLidNow && effect == LidEffect.Blocked) State(d, "덮개를 열어 둔 동안만 유지", "회사 정책 때문에 덮개 설정을 바꿀 수 없음", AwakeIcon.Warning, true);
             else if (WantsLidNow) State(d, "덮개 유지 확인 필요", "덮개 설정이 바뀌었거나 바꾸지 못함. 껐다가 다시 켜 보세요", AwakeIcon.Warning, true);
-            else if (Active) State(d, "덮개 열림만 유지", settings.LidMode ? "충전기를 연결해야 덮개 유지" : "덮개를 닫으면 잠들 수 있음", AwakeIcon.Sun, true);
+            else if (Active) State(d, "덮개를 열어 둔 동안만 유지", settings.LidMode ? "충전기를 연결해야 덮개 유지" : "덮개를 닫으면 잠들 수 있음", AwakeIcon.Sun, settings.LidMode);
             else if (effect == LidEffect.External && power.HasLid) d.Detail = "Windows 설정 때문에 덮개를 닫아도 잠들지 않음";
             else if (effect == LidEffect.Unknown) State(d, "깨어있기 꺼짐", "Windows 덮개 설정을 확인할 수 없음", AwakeIcon.Warning, true);
 
             if (WantsLidNow && power.ModernStandby && battery?.OnAC == false)
-                d.Caution = "이 노트북(모던 스탠바이)은 배터리에서 Windows가 유지를 끊을 수 있습니다. 중요한 작업은 충전기를 연결하세요.";
+                d.Caution = "배터리로 쓰는 동안에는 Windows가 작업을 멈출 수 있습니다. 중요한 작업은 충전기를 연결하세요.";
             return d;
         }
 

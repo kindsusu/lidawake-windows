@@ -92,8 +92,8 @@ namespace LidAwake.Core
         }
 
         public string Summary => string.Join(" · ",
-            !Lid ? "덮개 열림만" : OnlyAC ? "충전기 연결 시 덮개 유지" : "덮개 유지",
-            Display ? "화면 유지" : "화면 자동 꺼짐 허용",
+            !Lid ? "덮개 열 때만" : OnlyAC ? "충전 중 덮개 유지" : "덮개 유지",
+            Display ? "화면 유지" : "화면 꺼짐 허용",
             Auto ? (Smart ? "AI 활동 감지" : "자동 켜기") : "자동 켜기 안 함");
 
         public bool Equals(AwakeProfile? other) => other != null && Lid == other.Lid && OnlyAC == other.OnlyAC

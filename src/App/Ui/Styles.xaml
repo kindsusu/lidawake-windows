@@ -206,7 +206,7 @@
   </Style>
 
   <Style x:Key="Link" TargetType="Button" BasedOn="{StaticResource Row}">
-    <Setter Property="Foreground" Value="{DynamicResource Brush.Accent}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Link}" />
     <Setter Property="FontSize" Value="12" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Padding" Value="4,1" />
@@ -355,7 +355,7 @@
           <Grid>
             <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
                     BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" SnapsToDevicePixels="True" />
-            <ScrollViewer x:Name="PART_ContentHost" Focusable="False" Margin="{TemplateBinding Padding}" VerticalAlignment="Center"
+            <ScrollViewer x:Name="PART_ContentHost" Focusable="False" VerticalAlignment="Center"
                           HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden" />
             <Border x:Name="Ring" BorderThickness="2" BorderBrush="{DynamicResource Brush.Focus}" CornerRadius="6"
                     IsHitTestVisible="False" Visibility="Collapsed" SnapsToDevicePixels="True" />

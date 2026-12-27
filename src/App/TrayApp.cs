@@ -90,9 +90,9 @@ namespace LidAwake
             if (settings.Introduced) return;
             settings.LidMode = Dialogs.Confirm("덮개를 닫아도 계속 실행할까요?",
                 "켜져 있는 동안 Windows 전원 설정의 '덮개를 닫을 때' 동작을 '아무 것도 안 함'으로 바꾸고, 끄면 원래 값으로 되돌립니다. 관리자 권한은 필요 없습니다.\n\n" +
-                "Claude·Codex·Gemini 앱이나 다운로드가 실행 중이면 자동으로 켜집니다. 배터리 20% 미만이면 자동으로 꺼집니다. 설정에서 언제든 바꿀 수 있습니다.\n\n" +
+                "Claude·Codex·Gemini 앱이나 다운로드가 실행 중이면 자동으로 켜집니다. 배터리가 20% 아래로 내려가면 깨어있기가 스스로 꺼집니다. 설정에서 언제든 바꿀 수 있습니다.\n\n" +
                 "아이콘은 작업 표시줄 오른쪽 끝에 있습니다. 보이지 않으면 ^ 를 눌러 찾은 뒤 작업 표시줄로 끌어 놓으세요.",
-                "덮개 유지 사용", "덮개는 그대로 두기");
+                "계속 실행", "원래 설정대로");
             settings.Introduced = true;
             Save();
             engine.Refresh();
@@ -376,7 +376,7 @@ namespace LidAwake
             menu.Add(MenuEntry.Item("충전기 연결 중에만 (분리 시 덮개 유지 해제)", "toggle:onlyac", settings.OnlyOnAC, settings.LidMode, 1));
             menu.Add(MenuEntry.Item("화면도 켜 두기", "display", settings.KeepDisplay));
             menu.Add(MenuEntry.Item($"배터리 {SessionPolicy.BatteryLimit}% 미만이면 자동으로 끄기", "toggle:battery", settings.BatteryGuard));
-            menu.Add(engine.Heat == HeatLevel.Unsupported ? MenuEntry.Item("발열 자동 끄기 (이 노트북은 지원 안 됨)", "toggle:heat", false, false)
+            menu.Add(engine.Heat == HeatLevel.Unsupported ? MenuEntry.Note("발열 자동 끄기는 이 노트북에서 쓸 수 없음")
                 : MenuEntry.Item("열 때문에 느려지면 자동으로 끄기", "toggle:heat", settings.HeatGuard));
             menu.Add(MenuEntry.Item("트레이 아이콘에 남은 시간 표시", "toggle:time", settings.ShowTime));
             menu.Add(MenuEntry.Sub("알림", AlertMenu()));

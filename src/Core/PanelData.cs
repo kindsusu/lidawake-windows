@@ -36,7 +36,7 @@ namespace LidAwake.Core
         /// <summary>적용 중인 프로필 이름. 손으로 바꿨으면 "사용자 설정"</summary>
         public string Profile = "";
         public IReadOnlyDictionary<string, string> ProfileSummaries = new Dictionary<string, string>();
-        public string Estimate = "", Today = "", AutoReason = "", OtherAwake = "", Protection = "";
+        public string Estimate = "", Today = "", AutoReason = "", OtherAwake = "", Protection = "", ProtectionDetail = "";
         /// <summary>이 노트북에서 알아 둘 한계. 없으면 빈 글</summary>
         public string Caution = "";
         public IReadOnlyList<string> History = new string[0];

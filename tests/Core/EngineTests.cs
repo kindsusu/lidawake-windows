@@ -64,7 +64,7 @@ namespace LidAwake.CoreTests
         {
             var pc = new Laptop();
             pc.Engine.Activate(120);
-            Assert.Equal("2h", pc.Engine.Snapshot().TrayTime); Assert.Equal("2:00", pc.Engine.Snapshot().TimeLeft);
+            Assert.Equal("2h", pc.Engine.Snapshot().TrayTime); Assert.Equal("2시간", pc.Engine.Snapshot().TimeLeft);
             pc.Settings.ShowTime = false;
             Assert.Equal("", pc.Engine.Snapshot().TrayTime);
         }
@@ -192,7 +192,7 @@ namespace LidAwake.CoreTests
             var pc = new Laptop();
             pc.Engine.Activate();
             Assert.Contains("발열 지원 안 됨", pc.Engine.Snapshot().Protection);
-            pc.Engine.FeedHeat(false); Assert.Contains("심한 발열", pc.Engine.Snapshot().Protection);
+            pc.Engine.FeedHeat(false); Assert.Contains("뜨거우면 끔", pc.Engine.Snapshot().Protection);
             for (var i = 0; i < 8; i++) { pc.Engine.FeedHeat(true); pc.Run(0.25); }
             Assert.True(pc.Engine.Active); Assert.Equal(1, pc.Count(NoticeKind.Heat));
             pc.Engine.FeedHeat(true);
@@ -303,7 +303,7 @@ namespace LidAwake.CoreTests
             pc.Engine.Activate(); Assert.Equal(0u, pc.Lid.AC); Assert.Equal(1u, pc.Lid.DC);
             pc.CloseLid(); pc.Power.Set(80, false); pc.Engine.Tick();
             Assert.Equal(1, pc.Count(NoticeKind.Unplug)); Assert.True(pc.Engine.Active);
-            Assert.Equal("덮개 열림만 유지", pc.Engine.Snapshot().Title);
+            Assert.Equal("덮개를 열어 둔 동안만 유지", pc.Engine.Snapshot().Title);
             pc.Pass(TimeSpan.FromSeconds(3)); Assert.Single(pc.Power.Slept);
         }
 
@@ -420,7 +420,7 @@ namespace LidAwake.CoreTests
         {
             var pc = new Laptop();
             pc.Power.ModernStandby = true; pc.Power.Set(80, false);
-            pc.Engine.Activate(); Assert.False(pc.Power.Display); Assert.Contains("모던 스탠바이", pc.Engine.Snapshot().Caution);
+            pc.Engine.Activate(); Assert.False(pc.Power.Display); Assert.Contains("충전기를 연결", pc.Engine.Snapshot().Caution);
             pc.CloseLid(); Assert.True(pc.Power.Display);
             pc.Power.External = true; pc.Engine.Tick(); Assert.False(pc.Power.Display);
             pc.Power.External = false; pc.OpenLid(); Assert.False(pc.Power.Display);

@@ -28,6 +28,7 @@ namespace LidAwake.Ui
         public string Name { get; }
         public ICommand Pick { get; }
         public string Summary { get; private set; } = "";
+        public string Description => Words.Keep(Summary);
         public bool Selected { get; private set; }
         public string Spoken => Name + (Selected ? ", 적용 중" : "") + (Summary.Length == 0 ? "" : ", " + Summary);
         public string Glyph
@@ -93,7 +94,7 @@ namespace LidAwake.Ui
 
         private static IReadOnlyList<string> Keep(IReadOnlyList<string> shown, IEnumerable<string> next)
         {
-            var list = next.ToArray();
+            var list = next.Select(Words.Keep).ToArray();
             return shown.SequenceEqual(list) ? shown : list;
         }
 
@@ -121,8 +122,8 @@ namespace LidAwake.Ui
 
         // ---- 머리 ----
 
-        public string Title => data.Title;
-        public string Detail => data.Detail;
+        public string Title => Words.Keep(data.Title);
+        public string Detail => Words.Keep(data.Detail);
         public StateArt Art => StateArt.For(data.Icon);
         public bool Attention => data.Warning || data.NeedsRecovery;
         public bool Active => data.Active;
@@ -153,11 +154,14 @@ namespace LidAwake.Ui
 
         public string TimeLeft => data.TimeLeft.Length == 0 ? "1분 미만" : data.TimeLeft;
 
-        public string Caption
+        public string Caption => Words.Keep(FirstLine);
+        public string Caption2 => Words.Keep(SecondLine);
+
+        private string FirstLine
         {
             get
             {
-                if (ShowRecovery) return "시스템 설정을 확인한 뒤 덮개를 닫아 주세요.";
+                if (ShowRecovery) return "지금은 덮개를 닫아도 잠들지 않을 수 있습니다. 먼저 '복구 다시 시도'를 누르세요.";
                 if (ShowTravel)
                     return data.OtherAwake.Length > 0 ? data.OtherAwake
                         : "노트북이 잠들었는지 확인한 뒤 가방에 넣으세요. 이동 모드를 해제하면 자동 켜기를 다시 사용할 수 있습니다.";
@@ -167,11 +171,12 @@ namespace LidAwake.Ui
             }
         }
 
-        public string Caption2
+        private string SecondLine
         {
             get
             {
-                if (ShowRecovery || ShowTimer || ShowJobs) return "";
+                if (ShowRecovery) return "계속 이 화면이 나오면 제어판 → 전원 옵션 → '덮개를 닫으면 수행되는 작업 선택'에서 '절전'으로 바꾸세요.";
+                if (ShowTimer || ShowJobs) return "";
                 if (ShowTravel) return data.OtherAwake.Length > 0 ? "노트북이 잠들었는지 확인한 뒤 가방에 넣으세요." : "";
                 if (!data.Active && data.OtherAwake.Length > 0) return data.OtherAwake;
                 if (data.AutoReason.Length > 0) return "";
@@ -179,7 +184,7 @@ namespace LidAwake.Ui
             }
         }
 
-        public string Caution => data.Caution;
+        public string Caution => Words.Keep(data.Caution);
         public bool HasCaution => data.Caution.Length > 0;
 
         // ---- 연결한 작업 ----
@@ -192,23 +197,23 @@ namespace LidAwake.Ui
 
         // ---- 유지 시간 ----
 
-        public bool CanSwitchToTimer => Linked;
+        public string TimeHeading => Linked ? "타이머로 바꾸기" : "유지 시간";
         public bool CanLinkJobs => !Linked;
         /// <summary>"계속" 버튼의 강조. Pill 모양이 Tag 값을 읽는다.</summary>
         public string ForeverTag => data.Active && data.Mode == SessionMode.Manual ? "primary" : "";
 
         // ---- 줄과 하위 화면 ----
 
-        public string Profile => data.Profile;
+        public string Profile => Words.Keep(data.Profile);
         public string? ProfileTip => Tip(data.Profile);
-        public string Protection => data.Protection;
+        public string Protection => Words.Keep(data.Protection);
         public string? ProtectionTip => Tip(data.Protection);
-        public string ProtectionText => data.Protection.Length == 0 ? "보호 설정을 확인하세요." : data.Protection;
-        public string Estimate => data.Estimate;
+        public string ProtectionText => Words.Keep(data.ProtectionDetail);
+        public string Estimate => Words.Keep(data.Estimate);
         public bool HasEstimate => data.Estimate.Length > 0;
-        public string EstimateText => data.Estimate.Length == 0 ? "배터리 상태를 확인하는 중입니다." : data.Estimate;
-        public string TodayText => data.Today.Length == 0 ? "아직 사용 기록이 없습니다." : data.Today;
+        public string EstimateText => Words.Keep(data.Estimate.Length == 0 ? "배터리 상태를 확인하는 중입니다." : data.Estimate);
+        public string TodayText => Words.Keep(data.Today.Length == 0 ? "아직 사용 기록이 없습니다." : data.Today);
         public IReadOnlyList<string> History { get; private set; } = new string[0];
-        public string HistoryEmpty => data.History.Count == 0 ? "켜거나 끈 시각과 이유가 여기에 표시됩니다." : "";
+        public string HistoryEmpty => data.History.Count == 0 ? Words.Keep("켜거나 끈 시각과 이유가 여기에 표시됩니다.") : "";
     }
 }

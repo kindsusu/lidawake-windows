@@ -116,8 +116,8 @@ namespace LidAwake.CoreTests
         {
             Assert.All(AwakeProfile.Names, n => Assert.NotNull(AwakeProfile.Default(n)));
             Assert.Null(AwakeProfile.Default("없는 이름"));
-            Assert.Equal("덮개 유지 · 화면 자동 꺼짐 허용 · 자동 켜기", AwakeProfile.Default("개발")!.Summary);
-            Assert.Equal("덮개 열림만 · 화면 유지 · 자동 켜기 안 함", AwakeProfile.Default("회의")!.Summary);
+            Assert.Equal("덮개 유지 · 화면 꺼짐 허용 · 자동 켜기", AwakeProfile.Default("개발")!.Summary);
+            Assert.Equal("덮개 열 때만 · 화면 유지 · 자동 켜기 안 함", AwakeProfile.Default("회의")!.Summary);
             var seen = new HashSet<AwakeProfile>(AwakeProfile.Names.Select(n => AwakeProfile.Default(n)!));
             Assert.Equal(4, seen.Count);
         }

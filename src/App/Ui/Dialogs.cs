@@ -53,8 +53,8 @@ namespace LidAwake.Ui
             IReadOnlyList<JobIdentity>? result = null;
 
             var sheet = new Sheet("작업이 끝날 때까지 유지",
-                "선택한 마지막 프로세스가 끝나면 이 앱의 잠자기 방지를 해제합니다. 기존 타이머를 대신합니다. "
-                + "여러 단계를 실행하면 전체를 기다리는 상위 프로세스를 선택하세요.", 460);
+                "고른 프로그램이 모두 끝나면 잠자기 방지를 풉니다. 맞춰 둔 타이머는 취소됩니다. "
+                + "여러 단계로 도는 작업은 맨 처음 실행한 프로그램을 고르세요.", 460);
             var body = (FrameworkElement)Theme.Load("Jobs");
             var query = (TextBox)body.FindName("Query");
             var hint = (TextBlock)body.FindName("Hint");
@@ -64,8 +64,8 @@ namespace LidAwake.Ui
             // 낮은 화면(배율 200% 등)에서는 목록을 줄여 버튼이 화면 밖으로 나가지 않게 한다.
             list.Height = Math.Max(110, Math.Min(270, sheet.Room - 320));
 
-            void Tally() => count.Text = all.Count(c => c.Checked).ToString(CultureInfo.CurrentCulture)
-                + "개 선택 · 작업의 실행 인수는 표시하거나 저장하지 않습니다.";
+            void Tally() => count.Text = Words.Keep(all.Count(c => c.Checked).ToString(CultureInfo.CurrentCulture)
+                + "개 선택 · 프로그램 이름과 번호만 봅니다.");
             void Filter()
             {
                 var words = query.Text.Trim();
@@ -135,7 +135,7 @@ namespace LidAwake.Ui
             again.SetResourceReference(FrameworkElement.StyleProperty, "Pill");
             var problem = new TextBlock
             {
-                Text = "주제 이름은 영문·숫자·-·_ 로 8~64자여야 합니다.",
+                Text = Words.Keep("주제 이름은 영문·숫자·-·_ 로 8~64자여야 합니다."),
                 TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Hidden
             };
             problem.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Caution");
@@ -192,7 +192,7 @@ namespace LidAwake.Ui
                 Job = job;
                 isChecked = on;
                 number = job.Pid.ToString(CultureInfo.InvariantCulture);
-                Label = job.Name + "   ·   프로세스 번호 " + number;
+                Label = job.Name + "   ·   번호 " + number;
             }
 
             public event PropertyChangedEventHandler? PropertyChanged;
@@ -229,8 +229,8 @@ namespace LidAwake.Ui
                 Theme.Apply(root);
                 body = (Border)root.FindName("Body");
                 buttons = (StackPanel)root.FindName("Buttons");
-                ((TextBlock)root.FindName("Heading")).Text = title;
-                ((TextBlock)root.FindName("Message")).Text = text;
+                ((TextBlock)root.FindName("Heading")).Text = Words.Keep(title);
+                ((TextBlock)root.FindName("Message")).Text = Words.Keep(text);
                 message = text;
 
                 var screen = UiNative.Primary();

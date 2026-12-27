@@ -57,7 +57,9 @@ namespace LidAwake.Ui
             using (var stream = typeof(Theme).Assembly.GetManifestResourceStream("Ui." + name + ".xaml"))
             {
                 if (stream == null) throw new InvalidOperationException("화면 파일이 없습니다: " + name);
-                return XamlReader.Load(stream);
+                var loaded = XamlReader.Load(stream);
+                if (loaded is FrameworkElement root) Words.Settle(root);
+                return loaded;
             }
         }
 
@@ -114,6 +116,7 @@ namespace LidAwake.Ui
             Add("Success", 0x04603F, 0x7DE8C7, text);
             Add("Caution", 0x8A3B03, 0xFFC97D, text);
             Add("Accent", 0x0D4FBF, 0x8CC1FF, text);
+            Add("Link", 0x0D4FBF, 0x8CC1FF, SystemColors.HotTrackColor);
             Add("Primary", 0x1759C7, 0x2C69DB, mark);
             Add("PrimaryHover", 0x134DB0, 0x346FDD, mark);
             Add("PrimaryPressed", 0x0F4196, 0x1F57C2, mark);

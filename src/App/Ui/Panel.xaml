@@ -42,7 +42,7 @@
           <Control Style="{DynamicResource Glyph}" Tag="{Binding Glyph}" HorizontalAlignment="Left" Foreground="{DynamicResource Brush.Muted}" />
           <StackPanel Grid.Column="1" VerticalAlignment="Center">
             <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
-            <TextBlock Style="{DynamicResource Caption}" Text="{Binding Summary}" Margin="0,2,0,0" />
+            <TextBlock Style="{DynamicResource Caption}" Text="{Binding Description}" Margin="0,2,0,0" />
           </StackPanel>
           <Control Grid.Column="2" Style="{DynamicResource Glyph}" Tag="&#xE73E;" FontSize="14" Margin="10,0,0,0"
                    Foreground="{DynamicResource Brush.Accent}" Visibility="{Binding Selected, Converter={StaticResource Show}}" />
@@ -135,7 +135,7 @@
                       <Style TargetType="Grid">
                         <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Accent}" />
                         <Style.Triggers>
-                          <DataTrigger Binding="{Binding ShowRecovery}" Value="True">
+                          <DataTrigger Binding="{Binding Attention}" Value="True">
                             <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Caution}" />
                           </DataTrigger>
                         </Style.Triggers>
@@ -196,9 +196,7 @@
 
             <StackPanel Margin="0,11,0,0" Visibility="{Binding AllowSession, Converter={StaticResource Show}}">
               <Grid Margin="2,0,0,4" MinHeight="24">
-                <TextBlock Text="유지 시간" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Muted}" VerticalAlignment="Center" HorizontalAlignment="Left" />
-                <TextBlock Text="타이머로 전환" FontSize="12" Foreground="{DynamicResource Brush.Muted}" VerticalAlignment="Center" HorizontalAlignment="Right"
-                           Visibility="{Binding CanSwitchToTimer, Converter={StaticResource Show}}" />
+                <TextBlock Text="{Binding TimeHeading}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Muted}" VerticalAlignment="Center" HorizontalAlignment="Left" />
                 <Button Style="{DynamicResource Link}" HorizontalAlignment="Right" Content="작업 연결…" Command="{Binding Send}" CommandParameter="jobs"
                         ToolTip="실행 중인 작업을 연결해 모두 끝날 때까지 유지합니다." Visibility="{Binding CanLinkJobs, Converter={StaticResource Show}}" />
               </Grid>
@@ -207,7 +205,7 @@
                 <Button Style="{DynamicResource Pill}" Margin="3,0,3,0" Padding="2,4,2,4" Content="1시간" Command="{Binding Send}" CommandParameter="time:60" />
                 <Button Style="{DynamicResource Pill}" Margin="3,0,3,0" Padding="2,4,2,4" Content="2시간" Command="{Binding Send}" CommandParameter="time:120" />
                 <Button Style="{DynamicResource Pill}" Margin="3,0,3,0" Padding="2,4,2,4" Content="계속" Tag="{Binding ForeverTag}" Command="{Binding Send}" CommandParameter="time:0"
-                        AutomationProperties.Name="직접 끌 때까지 유지" />
+                        ToolTip="직접 끌 때까지 유지" AutomationProperties.Name="직접 끌 때까지 유지" />
                 <Button x:Name="More" Style="{DynamicResource Pill}" Margin="3,0,3,0" Padding="2,4,2,4" Command="{Binding Send}" CommandParameter="more"
                         ToolTip="다른 유지 시간 선택" AutomationProperties.Name="다른 유지 시간 선택">
                   <Control Style="{DynamicResource Glyph}" Tag="&#xE712;" />
@@ -232,7 +230,7 @@
             <Button x:Name="ProtectionRow" Style="{DynamicResource NavRow}" Tag="&#xEA18;" Content="배터리·발열 보호" ToolTip="{Binding ProtectionTip}"
                     AutomationProperties.HelpText="{Binding Protection}" Command="{Binding Go}" CommandParameter="protection" />
             <DockPanel Margin="5,4,5,0" TextElement.Foreground="{DynamicResource Brush.Muted}" Visibility="{Binding HasEstimate, Converter={StaticResource Show}}">
-              <Control DockPanel.Dock="Left" Style="{DynamicResource Glyph}" Tag="&#xE857;" FontSize="14" Margin="0,2,8,0" VerticalAlignment="Top" />
+              <Control DockPanel.Dock="Left" Style="{DynamicResource Glyph}" Tag="&#xE857;" FontSize="14" Margin="0,2,16,0" VerticalAlignment="Top" />
               <TextBlock Text="{Binding Estimate}" FontSize="12" LineHeight="18" TextWrapping="Wrap" />
             </DockPanel>
           </StackPanel>
