@@ -10,6 +10,25 @@ Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 Add-Type -Namespace Smoke -Name Native -MemberDefinition @'
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string className, string title);
 [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, int message, IntPtr w, IntPtr l);
+delegate bool EachWindow(IntPtr window, IntPtr data);
+[DllImport("user32.dll")] static extern bool EnumWindows(EachWindow each, IntPtr data);
+[DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr window, out int process);
+[DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr window, int message, IntPtr w, IntPtr l, int flags, int timeout, out IntPtr result);
+// 앱의 모든 창에 로그아웃해도 되는지 묻고(0x11), 다른 앱이 막아 취소됐다고 알린다(0x16, 0).
+public static int CancelledSignOut(int process) {
+    int asked = 0;
+    EnumWindows((window, data) => {
+        int owner; IntPtr result;
+        GetWindowThreadProcessId(window, out owner);
+        if (owner == process) {
+            SendMessageTimeout(window, 0x11, IntPtr.Zero, IntPtr.Zero, 2, 5000, out result);
+            SendMessageTimeout(window, 0x16, IntPtr.Zero, IntPtr.Zero, 2, 5000, out result);
+            asked++;
+        }
+        return true;
+    }, IntPtr.Zero);
+    return asked;
+}
 '@
 
 $runOnce = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce'
@@ -100,6 +119,8 @@ try {
     Stop-Process -Id $app.Id -Force; $app.WaitForExit()
     $app = Start-Process $Exe -PassThru
     Wait-For '복구 후 다시 켜짐' { ((Get-Lid) -eq '0,0') -and ((Read-Usage) -match '남은 덮개 설정 복구') }
+    $asked = [Smoke.Native]::CancelledSignOut($app.Id)
+    Assert-That "로그아웃이 취소되면 앱이 그대로 유지함(창 ${asked}개)" ($asked -gt 0 -and -not $app.WaitForExit(3000) -and (Get-Lid) -eq '0,0')
     $window = [Smoke.Native]::FindWindow([NullString]::Value, 'LidAwake')
     Assert-That '앱의 숨은 창을 찾음' ($window -ne [IntPtr]::Zero)
     [Smoke.Native]::PostMessage($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
