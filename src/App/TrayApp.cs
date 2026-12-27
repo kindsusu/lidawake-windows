@@ -11,7 +11,7 @@ using Trigger = LidAwake.Core.Trigger;
 
 namespace LidAwake
 {
-    /// <summary>트레이 아이콘·화면·Windows 알림을 엔진에 잇는다. 켜고 끄는 판단은 엔진에만 둔다.</summary>
+    /// <summary>작업 표시줄 막대·알림 영역 아이콘·화면·Windows 알림을 엔진에 잇는다. 켜고 끄는 판단은 엔진에만 둔다.</summary>
     internal sealed class TrayApp : IDisposable
     {
         private readonly FileStore store = new FileStore(AppFolder.Path);
@@ -21,6 +21,7 @@ namespace LidAwake
         private readonly Engine engine;
         private readonly Detector detector;
         private readonly PanelWindow panel;
+        private readonly TaskbarBar bar;
         private readonly Forms.NotifyIcon tray;
         private readonly DispatcherTimer timer;
         private readonly Dispatcher ui = Dispatcher.CurrentDispatcher;
@@ -43,6 +44,10 @@ namespace LidAwake
                 ProcessMonitor.IsRunning, () => DateTime.UtcNow, After);
             detector = new Detector(ui, settings, hits => { if (Ready) engine.ApplyAuto(hits); }, value => { if (Ready) engine.FeedHeat(value); });
             panel = new PanelWindow(Handle);
+            bar = new TaskbarBar(ui);
+            bar.Clicked += from => { if (Ready) { engine.Refresh(); panel.Toggle(from); } };
+            bar.MenuRequested += () => { if (Ready) Menus.Show(BuildMenu(), Handle, null); };
+            bar.Moved += (screen, x) => { settings.BarScreen = screen; settings.BarX = x; Save(); Show(); };
             tray = new Forms.NotifyIcon();
             tray.MouseUp += (_, e) =>
             {
@@ -92,7 +97,7 @@ namespace LidAwake
             var keep = Dialogs.Confirm("덮개를 닫아도 계속 실행할까요?",
                 "켜져 있는 동안 Windows 전원 설정의 '덮개를 닫을 때' 동작을 '아무 것도 안 함'으로 바꾸고, 끄면 원래 값으로 되돌립니다. 관리자 권한은 필요 없습니다.\n\n" +
                 "Claude·Codex·Gemini 앱이나 다운로드가 실행 중이면 자동으로 켜집니다. 배터리가 20% 아래로 내려가면 깨어있기가 스스로 꺼집니다. 설정에서 언제든 바꿀 수 있습니다.\n\n" +
-                "아이콘은 작업 표시줄 오른쪽 끝에 있습니다. 보이지 않으면 ^ 를 눌러 찾은 뒤 작업 표시줄로 끌어 놓으세요.",
+                "지금 상태는 작업 표시줄의 시계 왼쪽에 항상 보입니다. 누르면 화면이 열리고, 끌면 자리를 옮길 수 있습니다.",
                 "계속 실행", "원래 설정대로");
             // 답하기 전에 로그아웃하거나 앱이 닫히면 대답으로 치지 않고 다음에 다시 묻는다.
             if (ended || ui.HasShutdownStarted) return;
@@ -127,6 +132,7 @@ namespace LidAwake
             if (ended) return;
             var data = engine.Snapshot();
             panel.Update(data);
+            bar.Set(BarLook.Now(data), settings.ShowBar, settings.BarScreen, settings.BarX);
             var size = Forms.SystemInformation.SmallIconSize.Width;
             var text = data.Warning && data.Icon == AwakeIcon.Warning ? "" : data.TrayTime;
             var key = $"{data.Icon}|{text}|{size}|{Theme.TaskbarLight}";
@@ -198,6 +204,7 @@ namespace LidAwake
                 case "notice": ChangeNotice(value); return;
                 case "ntfy": SetupNtfy(); return;
                 case "test": TestAlert(); return;
+                case "bar": MoveBar(value); return;
                 case "trigger": ChangeTrigger(value); return;
                 case "addfile": AddTriggerFile(); return;
                 case "addapp": AddTrigger(value); return;
@@ -307,6 +314,14 @@ namespace LidAwake
             Save();
         }
 
+        /// <param name="value">"show"는 보이기·숨기기, "reset"은 처음 자리, 나머지는 옮길 화면 이름</param>
+        private void MoveBar(string value)
+        {
+            if (value == "show") settings.ShowBar = !settings.ShowBar;
+            else { settings.BarScreen = value == "reset" ? "" : value; settings.BarX = null; }
+            Save();
+        }
+
         /// <param name="value">"Battery.enabled", "Battery.sound", "Battery.5"</param>
         private void ChangeNotice(string value)
         {
@@ -382,7 +397,8 @@ namespace LidAwake
             menu.Add(MenuEntry.Item($"배터리 {SessionPolicy.BatteryLimit}% 미만이면 자동으로 끄기", "toggle:battery", settings.BatteryGuard));
             menu.Add(engine.Heat == HeatLevel.Unsupported ? MenuEntry.Note("발열 자동 끄기는 이 노트북에서 쓸 수 없음")
                 : MenuEntry.Item("열 때문에 느려지면 자동으로 끄기", "toggle:heat", settings.HeatGuard));
-            menu.Add(MenuEntry.Item("트레이 아이콘에 남은 시간 표시", "toggle:time", settings.ShowTime));
+            menu.Add(MenuEntry.Item("작업 표시줄에 남은 시간 표시", "toggle:time", settings.ShowTime));
+            menu.Add(MenuEntry.Sub("작업 표시줄 막대", BarMenu()));
             menu.Add(MenuEntry.Sub("알림", AlertMenu()));
             menu.Add(MenuEntry.Separator());
             menu.Add(MenuEntry.Sub("자동 켜기", AutoMenu()));
@@ -391,6 +407,19 @@ namespace LidAwake
             menu.Add(MenuEntry.Separator());
             menu.Add(MenuEntry.Item("깨어있기 종료", "quit"));
             return menu;
+        }
+
+        private IEnumerable<MenuEntry> BarMenu()
+        {
+            yield return MenuEntry.Item("작업 표시줄에 막대 표시", "bar:show", settings.ShowBar);
+            yield return MenuEntry.Separator();
+            var screens = Taskbar.All();
+            if (screens.Count > 1)
+                foreach (var screen in screens)
+                    yield return MenuEntry.Item((screen.Primary ? "주 화면" : "보조 화면") + $" ({screen.Screen.Replace(@"\\.\", "")})", "bar:" + screen.Screen,
+                        settings.BarScreen == screen.Screen || settings.BarScreen == "" && screen.Primary, settings.ShowBar);
+            yield return MenuEntry.Item("처음 자리로(시계 왼쪽)", "bar:reset", false, settings.ShowBar);
+            yield return MenuEntry.Note("막대를 끌어도 옮길 수 있습니다");
         }
 
         private IEnumerable<MenuEntry> AlertMenu()
@@ -448,6 +477,7 @@ namespace LidAwake
             timer.Stop();
             engine.Shutdown();
             tray.Visible = false;
+            bar.Dispose();
         }
 
         /// <summary>메뉴에서 종료를 골랐다. 되돌리지 못했으면 말없이 사라지지 않고 할 일을 알린다.</summary>

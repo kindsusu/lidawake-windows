@@ -27,7 +27,7 @@ namespace LidAwake.Ui
 
         internal enum Edge { None, Left, Top, Right, Bottom }
 
-        /// <summary>주 모니터. 좌표는 픽셀, Scale은 1.0 = 100%</summary>
+        /// <summary>모니터 하나. 좌표는 픽셀, Scale은 1.0 = 100%</summary>
         internal sealed class Screen
         {
             public Screen(IntPtr handle, Rect work, Edge taskbar, double scale) { Handle = handle; Work = work; Taskbar = taskbar; Scale = scale; }
@@ -62,9 +62,14 @@ namespace LidAwake.Ui
         [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] private static extern int GetWindowLong(IntPtr window, int index);
         [DllImport("user32.dll", EntryPoint = "SetWindowLongW")] private static extern int SetWindowLong(IntPtr window, int index, int value);
 
-        internal static Screen Primary()
+        internal static Screen Primary() => Describe(MonitorFromPoint(new Point(), DefaultToPrimary));
+
+        /// <summary>그 자리의 가운데가 있는 모니터</summary>
+        internal static Screen At(Rect area) =>
+            Describe(MonitorFromPoint(new Point { X = (area.Left + area.Right) / 2, Y = (area.Top + area.Bottom) / 2 }, DefaultToNearest));
+
+        private static Screen Describe(IntPtr handle)
         {
-            var handle = MonitorFromPoint(new Point(), DefaultToPrimary);
             var info = new MonitorInfo { Size = Marshal.SizeOf(typeof(MonitorInfo)) };
             if (!GetMonitorInfo(handle, ref info))
             {
@@ -82,9 +87,9 @@ namespace LidAwake.Ui
         }
 
         /// <summary>
-        /// 창을 주 모니터로 옮긴다. 배율은 창이 있는 모니터를 따르므로 크기를 계산하기 전에 먼저 옮겨야 한다.
+        /// 창을 그 모니터로 옮긴다. 배율은 창이 있는 모니터를 따르므로 크기를 계산하기 전에 먼저 옮겨야 한다.
         /// </summary>
-        internal static void BringToPrimary(IntPtr window, Screen screen)
+        internal static void BringTo(IntPtr window, Screen screen)
         {
             if (MonitorFromWindow(window, DefaultToNearest) != screen.Handle) Move(window, screen.Work.Left, screen.Work.Top);
         }

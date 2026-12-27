@@ -35,20 +35,21 @@ namespace LidAwake.Ui
         }
     }
 
-    /// <summary>트레이 아이콘 옆에 뜨는 패널. 전원 설정은 직접 바꾸지 않고 누른 일을 글자로 보낸다.</summary>
+    /// <summary>작업 표시줄 막대나 알림 영역 아이콘 옆에 뜨는 패널. 전원 설정은 직접 바꾸지 않고 누른 일을 글자로 보낸다.</summary>
     internal sealed class PanelWindow : Window
     {
         /// <summary>그림자 자리(사방 12)를 더한 크기. 보이는 판은 360×540이고, 그림자 자리가 화면 가장자리와의 간격이 된다.</summary>
         private const double FullWidth = 384, FullHeight = 564;
         /// <summary>작업 표시줄이 자동으로 숨는 화면에서 비워 두는 높이</summary>
         private const double HiddenTaskbar = 48;
-        /// <summary>트레이 아이콘을 누르면 패널이 먼저 초점을 잃고 닫힌다. 이 시간 안의 Toggle은 같은 누름으로 본다.</summary>
+        /// <summary>알림 영역 아이콘을 누르면 패널이 먼저 초점을 잃고 닫힌다. 이 시간 안의 Toggle은 같은 누름으로 본다.</summary>
         private const int SameClick = 250;
 
         private readonly PanelModel model;
         private readonly Button back, footer, settings, more, profilesRow, protectionRow, jobsHeading;
         private bool open, placing;
         private int? lostFocusAt;
+        private UiNative.Rect? beside;
 
         public PanelWindow(Action<string> send)
         {
@@ -94,23 +95,25 @@ namespace LidAwake.Ui
         /// <summary>내용만 바꾼다. 보고 있던 화면과 초점은 그대로 둔다.</summary>
         public void Update(PanelData data) => model.Set(data);
 
-        public void Toggle()
+        /// <param name="from">누른 막대의 화면 자리. null이면 주 모니터의 알림 영역 옆에 연다.</param>
+        public void Toggle(UiNative.Rect? from = null)
         {
             if (Dialogs.Front()) return;
             if (open) { Dismiss(); return; }
             var lost = lostFocusAt;
             lostFocusAt = null;
             if (lost != null && unchecked(Environment.TickCount - lost.Value) < SameClick) return;
-            Open();
+            Open(from);
         }
 
-        public void Open()
+        public void Open(UiNative.Rect? from = null)
         {
             // 대화상자가 떠 있는 동안에는 패널을 누를 수 없으므로 그 대화상자를 보여 준다.
             if (Dialogs.Front()) return;
             if (!open)
             {
                 open = true;
+                beside = from;
                 Place();
                 Show();
                 Place();
@@ -204,15 +207,15 @@ namespace LidAwake.Ui
             if (open && !placing) Dispatcher.BeginInvoke(new Action(() => { if (open) Place(); }), DispatcherPriority.Loaded);
         }
 
-        /// <summary>주 모니터의 알림 영역 옆에 놓는다.</summary>
+        /// <summary>누른 막대 위(작업 표시줄이 위에 있으면 아래), 없으면 주 모니터의 알림 영역 옆에 놓는다.</summary>
         private void Place()
         {
             placing = true;
             try
             {
                 var handle = new WindowInteropHelper(this).EnsureHandle();
-                var screen = UiNative.Primary();
-                UiNative.BringToPrimary(handle, screen);
+                var screen = beside == null ? UiNative.Primary() : UiNative.At(beside.Value);
+                UiNative.BringTo(handle, screen);
                 var scale = UiNative.Scale(handle, screen.Scale);
                 // 자동 숨김 작업 표시줄은 누르는 순간 나타나 패널을 덮는다.
                 var bottom = screen.Work.Bottom - (screen.Taskbar == UiNative.Edge.None ? (int)Math.Round(HiddenTaskbar * scale) : 0);
@@ -221,7 +224,9 @@ namespace LidAwake.Ui
                 var height = Math.Min(FullHeight, Math.Floor((bottom - screen.Work.Top) / scale));
                 Root.Height = height;
                 Height = height;
-                var x = screen.Taskbar == UiNative.Edge.Left ? screen.Work.Left : screen.Work.Right - (int)Math.Round(FullWidth * scale);
+                var width = (int)Math.Round(FullWidth * scale);
+                var x = screen.Taskbar == UiNative.Edge.Left ? screen.Work.Left : screen.Work.Right - width;
+                if (beside != null) x = Math.Max(screen.Work.Left, Math.Min(x, (beside.Value.Left + beside.Value.Right - width) / 2));
                 var y = screen.Taskbar == UiNative.Edge.Top ? screen.Work.Top : bottom - (int)Math.Round(height * scale);
                 UiNative.Move(handle, x, y);
             }

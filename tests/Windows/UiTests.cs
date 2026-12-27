@@ -20,7 +20,7 @@ namespace LidAwake.WindowsTests
     /// <summary>화면을 실제로 그려 본다. 그림은 TestResults/screens에 남겨 사람이 확인한다.</summary>
     public class UiTests
     {
-        private static readonly string Screens = Folder();
+        internal static readonly string Screens = Folder();
 
         private static string Folder()
         {

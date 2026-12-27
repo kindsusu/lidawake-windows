@@ -19,7 +19,7 @@ namespace LidAwake
             {
                 // 관리자 권한으로 이미 실행 중인 앱에는 일반 권한으로 신호를 보낼 수 없다.
                 if (restoring) LeaseFile.Reschedule(new FileStore(AppFolder.Path));
-                else MessageBox.Show("깨어있기가 이미 관리자 권한으로 실행 중입니다. 작업 표시줄 오른쪽 끝의 아이콘을 눌러 여세요.", "깨어있기");
+                else MessageBox.Show("깨어있기가 이미 관리자 권한으로 실행 중입니다. 작업 표시줄의 깨어있기 막대를 눌러 여세요.", "깨어있기");
                 return 0;
             }
         }

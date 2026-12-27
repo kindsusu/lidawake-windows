@@ -594,27 +594,29 @@ namespace LidAwake.Core
                     + " 종료 예정" + (minutes <= 10 ? " · 곧 종료됩니다" : "");
             }
 
+            const string unsure = "확인 필요", closed = "덮개 닫아도 유지", open = "덮개 열어야 유지";
+            var on = endsAt != null && settings.ShowTime ? d.TimeLeft + " 남음" : "켜짐";
             var effect = lease.Effect(Side);
-            if (lease.Restoring) State(d, "설정 복구 필요", "덮개 설정이 되돌아왔는지 확인하지 못함", AwakeIcon.Warning, true);
-            else if (settings.Travel) State(d, "이동 모드", "이 앱의 잠자기 방지 해제됨", AwakeIcon.Bag, othersWarning);
-            else if (holdProblem) State(d, "잠자기 방지 실패", "다시 켜서 확인하세요", AwakeIcon.Warning, true);
-            else if (Active && !power.HasLid) State(d, "잠자기 방지 중", "덮개가 없는 PC", AwakeIcon.Sun, false);
-            else if (Active && effect == LidEffect.External) State(d, "덮개 닫아도 유지", "Windows 설정이 이미 '아무 것도 안 함'", AwakeIcon.Sunrise, false);
-            else if (WantsLidNow && effect == LidEffect.Held) State(d, "덮개 닫아도 유지", "Windows 덮개 설정 확인됨", AwakeIcon.Sunrise, false);
-            else if (WantsLidNow && effect == LidEffect.Blocked) State(d, "덮개를 열어 둔 동안만 유지", "회사 정책 때문에 덮개 설정을 바꿀 수 없음", AwakeIcon.Warning, true);
-            else if (WantsLidNow) State(d, "덮개 유지 확인 필요", "덮개 설정이 바뀌었거나 바꾸지 못함. 껐다가 다시 켜 보세요", AwakeIcon.Warning, true);
-            else if (Active) State(d, "덮개를 열어 둔 동안만 유지", settings.LidMode ? "충전기를 연결해야 덮개 유지" : "덮개를 닫으면 잠들 수 있음", AwakeIcon.Sun, settings.LidMode);
+            if (lease.Restoring) State(d, "설정 복구 필요", "덮개 설정이 되돌아왔는지 확인하지 못함", AwakeIcon.Warning, true, unsure, "덮개 설정 복구");
+            else if (settings.Travel) State(d, "이동 모드", "이 앱의 잠자기 방지 해제됨", AwakeIcon.Bag, othersWarning, "이동 모드", "깨어있기 멈춤");
+            else if (holdProblem) State(d, "잠자기 방지 실패", "다시 켜서 확인하세요", AwakeIcon.Warning, true, unsure, "켜지지 않음");
+            else if (Active && !power.HasLid) State(d, "잠자기 방지 중", "덮개가 없는 PC", AwakeIcon.Sun, false, on, "잠자기 방지");
+            else if (Active && effect == LidEffect.External) State(d, "덮개 닫아도 유지", "Windows 설정이 이미 '아무 것도 안 함'", AwakeIcon.Sunrise, false, on, closed);
+            else if (WantsLidNow && effect == LidEffect.Held) State(d, "덮개 닫아도 유지", "Windows 덮개 설정 확인됨", AwakeIcon.Sunrise, false, on, closed);
+            else if (WantsLidNow && effect == LidEffect.Blocked) State(d, "덮개를 열어 둔 동안만 유지", "회사 정책 때문에 덮개 설정을 바꿀 수 없음", AwakeIcon.Warning, true, on, open);
+            else if (WantsLidNow) State(d, "덮개 유지 확인 필요", "덮개 설정이 바뀌었거나 바꾸지 못함. 껐다가 다시 켜 보세요", AwakeIcon.Warning, true, unsure, "덮개 닫으면 안 됨");
+            else if (Active) State(d, "덮개를 열어 둔 동안만 유지", settings.LidMode ? "충전기를 연결해야 덮개 유지" : "덮개를 닫으면 잠들 수 있음", AwakeIcon.Sun, settings.LidMode, on, open);
             else if (effect == LidEffect.External && power.HasLid) d.Detail = "Windows 설정 때문에 덮개를 닫아도 잠들지 않음";
-            else if (effect == LidEffect.Unknown) State(d, "깨어있기 꺼짐", "Windows 덮개 설정을 확인할 수 없음", AwakeIcon.Warning, true);
+            else if (effect == LidEffect.Unknown) State(d, "깨어있기 꺼짐", "Windows 덮개 설정을 확인할 수 없음", AwakeIcon.Warning, true, "꺼짐", "덮개 설정 모름");
 
             if (WantsLidNow && power.ModernStandby && battery?.OnAC == false)
                 d.Caution = "배터리로 쓰는 동안에는 Windows가 작업을 멈출 수 있습니다. 중요한 작업은 충전기를 연결하세요.";
             return d;
         }
 
-        private static void State(PanelData d, string title, string detail, AwakeIcon icon, bool warning)
+        private static void State(PanelData d, string title, string detail, AwakeIcon icon, bool warning, string bar, string barDetail)
         {
-            d.Title = title; d.Detail = detail; d.Icon = icon; d.Warning = warning;
+            d.Title = title; d.Detail = detail; d.Icon = icon; d.Warning = warning; d.BarText = bar; d.BarDetail = barDetail;
         }
     }
 }

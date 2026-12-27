@@ -29,6 +29,29 @@ public static int CancelledSignOut(int process) {
     }, IntPtr.Zero);
     return asked;
 }
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string className, string title);
+[DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+public struct Area { public int Left, Top, Right, Bottom; }
+[DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Area area);
+[DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+[DllImport("user32.dll")] static extern void mouse_event(int flags, int x, int y, int data, IntPtr extra);
+// 작업 표시줄 안에 붙은 이 앱의 막대. 없으면 빈 배열
+public static int[] Bar(int process) {
+    IntPtr taskbar = FindWindowEx(IntPtr.Zero, IntPtr.Zero, "Shell_TrayWnd", null), window = IntPtr.Zero;
+    while (taskbar != IntPtr.Zero && (window = FindWindowEx(taskbar, window, null, null)) != IntPtr.Zero) {
+        int owner; Area at;
+        GetWindowThreadProcessId(window, out owner);
+        if (owner == process && IsWindowVisible(window) && GetWindowRect(window, out at)) return new[] { at.Left, at.Top, at.Right, at.Bottom };
+    }
+    return new int[0];
+}
+// 진짜 마우스 입력. dx가 0이면 누르기, 아니면 그만큼 끌기
+public static void Mouse(int x, int y, int dx) {
+    SetCursorPos(x, y); System.Threading.Thread.Sleep(200);
+    mouse_event(2, 0, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(80);
+    for (int i = 1; dx != 0 && i <= 10; i++) { SetCursorPos(x + dx * i / 10, y); System.Threading.Thread.Sleep(40); }
+    mouse_event(4, 0, 0, 0, IntPtr.Zero);
+}
 '@
 
 $runOnce = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce'
@@ -66,7 +89,9 @@ function Save-Screen([string]$name) {
     } catch { Write-Host "  화면 저장 못 함: $_" }
 }
 # 앱이 파일을 바꿔 쓰는 순간과 겹치면 다음 번에 다시 읽는다.
-function Read-Usage { try { [IO.File]::ReadAllText((Join-Path $data 'usage.json')) } catch { '' } }
+function Read-Data([string]$file) { try { [IO.File]::ReadAllText((Join-Path $data $file)) } catch { '' } }
+function Get-Bar { ,@([Smoke.Native]::Bar($app.Id)) }
+function Test-Panel { [Smoke.Native]::IsWindowVisible([Smoke.Native]::FindWindow([NullString]::Value, '깨어있기')) }
 function Has-RestoreEntry { $null -ne (Get-ItemProperty $runOnce -Name LidAwakeRestore -ErrorAction SilentlyContinue) }
 
 $first = Get-Lid
@@ -105,6 +130,33 @@ try {
     $busy = Start-Process $Exe -ArgumentList '--restore' -PassThru -Wait
     Assert-That '유지 중의 로그인 복구는 값을 건드리지 않고 예약만 다시 검' ($busy.ExitCode -eq 0 -and (Get-Lid) -eq '0,0' -and (Has-RestoreEntry))
 
+    Write-Host '   작업 표시줄 막대: 붙고, 눌리고, 끌리고, 탐색기가 다시 시작해도 돌아온다'
+    Wait-For '막대가 작업 표시줄 안에 있음' { (Get-Bar).Count -eq 4 }
+    $bar = Get-Bar
+    $middle = [int](($bar[1] + $bar[3]) / 2)
+    $open = Test-Panel
+    [Smoke.Native]::Mouse($bar[0] + 40, $middle, 0)
+    Wait-For '막대를 누르면 패널이 열리거나 닫힘' { (Test-Panel) -ne $open } 10
+    Start-Sleep 1
+    [Smoke.Native]::Mouse($bar[0] + 40, $middle, 0)
+    Wait-For '한 번 더 누르면 반대로 됨' { (Test-Panel) -eq $open } 10
+    if (-not (Test-Panel)) { Start-Sleep 1; [Smoke.Native]::Mouse($bar[0] + 40, $middle, 0); Wait-For '패널 열림' { Test-Panel } 10 }
+    Start-Sleep 1
+    Save-Screen 'desktop-bar'
+    [Smoke.Native]::Mouse($bar[0] + 40, $middle, -150)
+    Wait-For '끌면 놓은 자리로 옮김' { $now = Get-Bar; $now.Count -eq 4 -and [Math]::Abs($now[0] - ($bar[0] - 150)) -le 2 } 10
+    Wait-For '옮긴 자리를 저장함' { (Read-Data 'settings.json') -match '"BarX":\d+' } 10
+    Save-Screen 'desktop-bar-moved'
+    # 탐색기를 끄면 열어 둔 폴더 창이 닫히므로 GitHub의 시험 PC에서만 한다.
+    if ($env:RUNNER_ENVIRONMENT -eq 'github-hosted') {
+        Get-Process explorer | Stop-Process -Force
+        Start-Sleep 2
+        if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe }
+        Wait-For '탐색기가 다시 시작해도 막대가 돌아옴' { $now = Get-Bar; $now.Count -eq 4 -and [Math]::Abs($now[0] - ($bar[0] - 150)) -le 2 }
+        Assert-That '그동안 덮개 값 그대로' ((Get-Lid) -eq '0,0')
+        Save-Screen 'desktop-bar-again'
+    }
+
     Write-Host '4. 강제 종료하면 값이 남고, 복구 실행이 되돌린다'
     Stop-Process -Id $app.Id -Force; $app.WaitForExit()
     Assert-That '강제 종료 직후에는 값이 남아 있음' ((Get-Lid) -eq '0,0')
@@ -118,7 +170,7 @@ try {
     Wait-For '다시 켜짐' { (Get-Lid) -eq '0,0' }
     Stop-Process -Id $app.Id -Force; $app.WaitForExit()
     $app = Start-Process $Exe -PassThru
-    Wait-For '복구 후 다시 켜짐' { ((Get-Lid) -eq '0,0') -and ((Read-Usage) -match '남은 덮개 설정 복구') }
+    Wait-For '복구 후 다시 켜짐' { ((Get-Lid) -eq '0,0') -and ((Read-Data 'usage.json') -match '남은 덮개 설정 복구') }
     $asked = [Smoke.Native]::CancelledSignOut($app.Id)
     Assert-That "로그아웃이 취소되면 앱이 그대로 유지함(창 ${asked}개)" ($asked -gt 0 -and -not $app.WaitForExit(3000) -and (Get-Lid) -eq '0,0')
     $window = [Smoke.Native]::FindWindow([NullString]::Value, 'LidAwake')

@@ -33,6 +33,8 @@ namespace LidAwake.Core
         /// <summary>트레이 아이콘에 그릴 두 글자. "45", "2h". 표시하지 않으면 빈 글</summary>
         public string TrayTime = "";
         public string EndLabel = "";
+        /// <summary>작업 표시줄 막대의 두 줄. 좁은 자리라 상태와 덮개를 닫아도 되는지만 알린다.</summary>
+        public string BarText = "꺼짐", BarDetail = "깨어있기";
         /// <summary>적용 중인 프로필 이름. 손으로 바꿨으면 "사용자 설정"</summary>
         public string Profile = "";
         public IReadOnlyDictionary<string, string> ProfileSummaries = new Dictionary<string, string>();

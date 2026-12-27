@@ -77,6 +77,10 @@ namespace LidAwake.Core
         [DataMember] public bool Quiet { get; set; }
         /// <summary>덮개 설정을 바꿔도 되는지 처음 한 번 물었는가</summary>
         [DataMember] public bool Introduced { get; set; }
+        /// <summary>작업 표시줄 막대를 보일지, 어느 화면의 어디에 둘지. 화면이 빈 글이면 주 화면, 자리가 없으면 시계 왼쪽</summary>
+        [DataMember] public bool ShowBar { get; set; }
+        [DataMember] public string BarScreen { get; set; } = "";
+        [DataMember] public int? BarX { get; set; }
         [DataMember] public string NtfyTopic { get; set; } = "";
         [DataMember] public string LastProfile { get; set; } = "";
         [DataMember] public Dictionary<string, AwakeProfile> Profiles { get; set; } = new Dictionary<string, AwakeProfile>();
@@ -88,11 +92,12 @@ namespace LidAwake.Core
 
         private void Defaults()
         {
-            LidMode = BatteryGuard = HeatGuard = ShowTime = AutoMode = WarnEnabled = SoundEnabled = Deduplicate = true;
+            LidMode = BatteryGuard = HeatGuard = ShowTime = ShowBar = AutoMode = WarnEnabled = SoundEnabled = Deduplicate = true;
         }
 
         private void Repair()
         {
+            BarScreen = BarScreen ?? "";
             NtfyTopic = NtfyTopic ?? "";
             LastProfile = LastProfile ?? "";
             Profiles = Profiles ?? new Dictionary<string, AwakeProfile>();
