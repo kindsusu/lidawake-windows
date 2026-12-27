@@ -46,6 +46,8 @@ function Save-Screen([string]$name) {
         $canvas.Dispose(); $image.Dispose()
     } catch { Write-Host "  화면 저장 못 함: $_" }
 }
+# 앱이 파일을 바꿔 쓰는 순간과 겹치면 다음 번에 다시 읽는다.
+function Read-Usage { try { [IO.File]::ReadAllText((Join-Path $data 'usage.json')) } catch { '' } }
 function Has-RestoreEntry { $null -ne (Get-ItemProperty $runOnce -Name LidAwakeRestore -ErrorAction SilentlyContinue) }
 
 $first = Get-Lid
@@ -97,7 +99,7 @@ try {
     Wait-For '다시 켜짐' { (Get-Lid) -eq '0,0' }
     Stop-Process -Id $app.Id -Force; $app.WaitForExit()
     $app = Start-Process $Exe -PassThru
-    Wait-For '복구 후 다시 켜짐' { ((Get-Lid) -eq '0,0') -and ((Get-Content (Join-Path $data 'usage.json') -Raw -Encoding UTF8) -match '남은 덮개 설정 복구') }
+    Wait-For '복구 후 다시 켜짐' { ((Get-Lid) -eq '0,0') -and ((Read-Usage) -match '남은 덮개 설정 복구') }
     $window = [Smoke.Native]::FindWindow([NullString]::Value, 'LidAwake')
     Assert-That '앱의 숨은 창을 찾음' ($window -ne [IntPtr]::Zero)
     [Smoke.Native]::PostMessage($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null

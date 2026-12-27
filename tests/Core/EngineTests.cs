@@ -317,6 +317,96 @@ namespace LidAwake.CoreTests
             Assert.Empty(pc.Power.Slept);
         }
 
+        [Fact]
+        public void 충전기를_먼저_빼고_외부_화면을_나중에_빼도_잠재운다()
+        {
+            var pc = new Laptop();
+            pc.Settings.OnlyOnAC = true; pc.Power.External = true;
+            pc.Engine.Activate(); pc.CloseLid(); pc.Power.Set(80, false); pc.Run(1);
+            Assert.Empty(pc.Power.Slept); Assert.True(pc.Power.Held);
+            pc.Power.External = false; pc.Engine.Tick();
+            pc.Pass(TimeSpan.FromSeconds(3)); Assert.Single(pc.Power.Slept);
+        }
+
+        [Fact]
+        public void 충전기가_빠져_잠재울_때는_유지_요청을_먼저_놓고_덮개를_열면_다시_건다()
+        {
+            var pc = new Laptop();
+            pc.Settings.OnlyOnAC = true; pc.Power.ModernStandby = true;
+            pc.Engine.Activate(); pc.CloseLid(); Assert.True(pc.Power.Held);
+            var pulses = pc.Power.Pulses;
+            pc.Power.Set(80, false); pc.Engine.Tick();
+            Assert.False(pc.Power.Held); pc.Pass(TimeSpan.FromSeconds(3)); Assert.Single(pc.Power.Slept);
+            pc.Engine.Tick(); Assert.Equal(pulses, pc.Power.Pulses); Assert.False(pc.Power.Held); Assert.True(pc.Engine.Active);
+            pc.OpenLid(); Assert.True(pc.Power.Held);
+            pc.CloseLid(); pc.Power.Set(80, true); pc.Engine.Tick(); Assert.True(pc.Power.Held);
+        }
+
+        [Fact]
+        public void 덮개가_닫힌_채_저절로_깨어나면_다시_재우는_일은_Windows에_맡긴다()
+        {
+            var pc = new Laptop();
+            pc.Settings.OnlyOnAC = true;
+            pc.Engine.Activate(); pc.CloseLid(); pc.Power.Set(80, false); pc.Engine.Tick();
+            pc.Pass(TimeSpan.FromSeconds(3)); Assert.Single(pc.Power.Slept);
+            pc.Engine.Woke(); pc.Run(2); Assert.Single(pc.Power.Slept); Assert.False(pc.Power.Held);
+            pc.OpenLid(); pc.CloseLid(); pc.Engine.Tick(); pc.Pass(TimeSpan.FromSeconds(3)); Assert.Equal(2, pc.Power.Slept.Count);
+        }
+
+        [Fact]
+        public void 예약한_사이_잠들었다_깨어나면_덮개를_연_사람을_다시_재우지_않는다()
+        {
+            var pc = new Laptop();
+            pc.Settings.OnlyOnAC = true;
+            pc.Engine.Activate(); pc.CloseLid(); pc.Power.Set(80, false); pc.Engine.Tick();
+            pc.Sleep(TimeSpan.FromHours(1)); Assert.Empty(pc.Power.Slept);     // 덮개는 열렸지만 알림이 아직 오지 않았다
+            pc.Pass(TimeSpan.FromSeconds(1)); pc.OpenLid(); pc.Run(1);
+            Assert.Empty(pc.Power.Slept); Assert.True(pc.Power.Held);
+        }
+
+        [Fact]
+        public void 알림_소리가_잠자기를_막는_동안_기다렸다가_잠재운다()
+        {
+            var pc = new Laptop();
+            var job = new JobIdentity(100, "ffmpeg", 1);
+            pc.Running.Add(job); pc.Engine.Activate(linked: new[] { job }); pc.CloseLid();
+            pc.Running.Remove(job); pc.Engine.Tick(); Assert.Equal(1, pc.Count(NoticeKind.Jobs));
+            pc.Power.Others = true; pc.Pass(TimeSpan.FromSeconds(3)); pc.Pass(TimeSpan.FromSeconds(5)); Assert.Empty(pc.Power.Slept);
+            pc.Power.Others = false; pc.Pass(TimeSpan.FromSeconds(5)); Assert.Single(pc.Power.Slept);
+            pc.Run(5); Assert.Single(pc.Power.Slept);
+        }
+
+        [Fact]
+        public void 다른_앱이_계속_막으면_1분_뒤에는_더_시도하지_않는다()
+        {
+            var pc = new Laptop();
+            pc.Power.Others = true; pc.Engine.Activate(15); pc.CloseLid(); pc.Run(17);
+            Assert.False(pc.Engine.Active);
+            pc.Power.Others = false; pc.Run(5); Assert.Empty(pc.Power.Slept);
+        }
+
+        [Fact]
+        public void 기다리는_동안_덮개를_열면_다시_시도하지_않는다()
+        {
+            var pc = new Laptop();
+            pc.Power.Others = true; pc.Engine.Activate(15); pc.CloseLid();
+            pc.Pass(TimeSpan.FromMinutes(15)); pc.Engine.Tick(); pc.Pass(TimeSpan.FromSeconds(3));
+            pc.OpenLid(); pc.CloseLid(); pc.Power.Others = false; pc.Run(2);
+            Assert.Empty(pc.Power.Slept);
+        }
+
+        [Fact]
+        public void 활성_구성표를_읽지_못한_채_끄면_복구됐다고_하지_않는다()
+        {
+            var pc = new Laptop();
+            pc.Engine.Activate(); Assert.Equal(0u, pc.Lid.AC);
+            pc.Lid.Known = false; pc.Engine.Deactivate();
+            Assert.True(pc.Engine.NeedsRecovery); Assert.NotEmpty(pc.Disk.Records);
+            var applied = pc.Lid.Applied;
+            pc.Lid.Known = true; pc.Engine.Recover();
+            Assert.False(pc.Engine.NeedsRecovery); Assert.Equal(applied + 1, pc.Lid.Applied); Assert.Empty(pc.Disk.Records); Assert.Equal(1u, pc.Lid.AC);
+        }
+
         // ---- 자동 켜기 ----
 
         [Fact]

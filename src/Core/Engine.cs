@@ -61,7 +61,7 @@ namespace LidAwake.Core
         private DateTime? endsAt;
         private DateTime linkedAt;
         private int linkedCount;
-        private bool autoStarted, suppressAuto, holdProblem, warnedTimer, warnedBattery, warnedHeat;
+        private bool autoStarted, suppressAuto, holdProblem, warnedTimer, warnedBattery, warnedHeat, wokeClosed;
         private bool? previousAC;
         private string? lastAutoOff;
         private string others = "";
@@ -110,6 +110,12 @@ namespace LidAwake.Core
         /// </summary>
         private bool WantsDisplay => settings.KeepDisplay
             || power.ModernStandby && WantsLidNow && power.Lid() == LidPosition.Closed && !power.HasExternalDisplay();
+
+        /// <summary>
+        /// '충전기 연결 중에만'인데 배터리로 덮개가 닫혀 있다. 원래라면 이미 잠들었어야 하므로 유지 요청을 놓고 잠재운다.
+        /// </summary>
+        private bool ShouldBeAsleep => Active && settings.LidMode && settings.OnlyOnAC && !OnAC && power.Lid() == LidPosition.Closed
+            && !power.HasExternalDisplay() && !power.IsRemoteSession() && lease.Effect(PowerSide.DC) == LidEffect.Normal;
 
         // ---- 시작과 끝 ----
 
@@ -224,7 +230,13 @@ namespace LidAwake.Core
         /// <summary>사용자가 '복구 다시 시도'를 눌렀다.</summary>
         public void Recover() { SyncLid(true); Changed?.Invoke(); }
 
-        private void UpdateHold() { if (Active) power.Hold(WantsDisplay); }
+        private void UpdateHold()
+        {
+            if (!Active) return;
+            if (ShouldBeAsleep) { power.Release(); return; }
+            wokeClosed = false;
+            power.Hold(WantsDisplay);
+        }
 
         private void CancelSleep()
         {
@@ -238,21 +250,39 @@ namespace LidAwake.Core
         {
             if (power.Lid() != LidPosition.Closed || power.HasExternalDisplay()) return;
             CancelSleep();
-            var token = generation;
-            var seconds = !settings.WarnEnabled ? 0 : NtfyTopic.Valid(settings.NtfyTopic) ? 8 : settings.SoundEnabled ? 3 : 0;
+            // 덮개를 열며 깨어난 직후에는 '열림' 알림이 늦게 올 수 있어, 알림을 끈 경우에도 3초는 기다린다.
+            TrySleep(cause, action, generation, settings.WarnEnabled && NtfyTopic.Valid(settings.NtfyTopic) ? 8 : 3, 12);
+        }
+
+        private void TrySleep(SleepCause cause, uint action, long token, int seconds, int retries)
+        {
+            var due = utcNow().AddSeconds(seconds);
             pendingSleep = after(TimeSpan.FromSeconds(seconds), () =>
             {
+                if (token != generation) return;
+                pendingSleep = null;
+                if (utcNow() - due > TimeSpan.FromSeconds(5))
+                {
+                    // 그 사이 노트북이 잠들었다 깨어났을 수 있다. 덮개를 막 열었는데 다시 재우지 않도록 '깨어남'·'덮개 열림' 알림을 기다린다.
+                    TrySleep(cause, action, token, 3, retries);
+                    return;
+                }
+                var busy = cause == SleepCause.Ended && power.Holding() != false;
                 var check = new SleepCheck
                 {
                     Scheduled = token, Current = generation, Active = Active,
                     Lid = power.Lid(), External = power.HasExternalDisplay(), Remote = power.IsRemoteSession(),
                     Effect = lease.Effect(Side),
                     CauseStillApplies = cause == SleepCause.Safety ? Cutoff != null
-                        : cause == SleepCause.Ended ? power.Holding() == false
+                        : cause == SleepCause.Ended ? !busy
                         : settings.LidMode && settings.OnlyOnAC && !OnAC
                 };
-                if (!SessionPolicy.SleepAllowed(cause, check)) return;
-                pendingSleep = null;
+                if (!SessionPolicy.SleepAllowed(cause, check))
+                {
+                    // 이 앱의 알림 소리도 나는 동안 잠자기를 막는다. 1분까지 다시 확인하고, 그래도 막혀 있으면 다른 앱의 요청으로 보고 둔다.
+                    if (busy && retries > 0) TrySleep(cause, action, token, 5, retries - 1);
+                    return;
+                }
                 // 덮개 동작이 '종료'였더라도 저장하지 않은 작업을 잃지 않게 절전으로 대신한다.
                 power.Sleep(action == LidAction.Hibernate ? LidAction.Hibernate : LidAction.Sleep);
             });
@@ -266,7 +296,13 @@ namespace LidAwake.Core
         }
 
         /// <summary>절전에서 깨어났다.</summary>
-        public void Woke() { CancelSleep(); Tick(); }
+        public void Woke()
+        {
+            CancelSleep();
+            // 덮개가 닫힌 채 예약 작업 등으로 깨어났다면 다시 재우는 일은 Windows에 맡긴다.
+            wokeClosed = ShouldBeAsleep;
+            Tick();
+        }
 
         /// <param name="throttled">열로 성능을 낮추는 중인지. 읽지 못하면 null</param>
         public void FeedHeat(bool? throttled)
@@ -306,7 +342,7 @@ namespace LidAwake.Core
                     Notify(NoticeKind.Timer, "깨어있기 종료 예정", "10분 안에 종료됩니다. 메뉴에서 15분 또는 30분 연장할 수 있습니다.", "깨어있기가 10분 안에 종료됩니다");
                 }
                 CheckWarnings();
-                power.Pulse(WantsDisplay);
+                if (!ShouldBeAsleep) power.Pulse(WantsDisplay);
             }
             var battery = power.Battery();
             var unplugged = Active && settings.LidMode && settings.OnlyOnAC && previousAC == true && battery?.OnAC == false;
@@ -314,10 +350,9 @@ namespace LidAwake.Core
             SyncLid();
             UpdateHold();
             if (unplugged && lease.Effect(PowerSide.DC) == LidEffect.Normal)
-            {
                 Notify(NoticeKind.Unplug, "충전기 분리", "덮개 유지가 해제됐습니다. 덮개를 닫으면 잠들 수 있습니다.", "충전기가 분리되어 덮개 유지가 해제됐습니다");
-                ScheduleSleep(SleepCause.Unplugged, lease.Current(PowerSide.DC) ?? LidAction.Sleep);
-            }
+            // 충전기를 먼저 빼고 외부 화면을 나중에 뺄 수 있어, 빠지는 순간이 아니라 지금 상태로 판단한다.
+            if (ShouldBeAsleep && !wokeClosed && pendingSleep == null) ScheduleSleep(SleepCause.Unplugged, lease.Current(PowerSide.DC) ?? LidAction.Sleep);
             SampleUsage();
             if (Active && settings.BatteryGuard && forecast.ShouldSend(usage.MinutesToLimit))
                 Notify(NoticeKind.Estimate, "배터리 사용 시간 예측", $"최근 소모량 기준 {SessionPolicy.BatteryLimit}%까지 약 {usage.MinutesToLimit}분 남았습니다.",

@@ -157,11 +157,14 @@ namespace LidAwake.Core
                 }
             }
 
-            if ((touchedActive || pendingApply) && scheme != null) pendingApply = !system.Apply(scheme.Value);
+            // 활성 구성표를 읽지 못했으면 되돌린 값이 적용됐는지 알 수 없다. 다음에 읽힐 때 적용한다.
+            if (scheme == null) pendingApply |= restored.Count > 0;
+            else if (touchedActive || pendingApply) pendingApply = !system.Apply(scheme.Value);
             if (pendingApply) { if (want.Any) acquired = false; else released = false; }
             // 되돌린 값이 적용된 것까지 확인한 뒤 기록을 지운다.
-            foreach (var record in restored)
-                if (record.Scheme != scheme || !pendingApply) Drop(record);
+            if (scheme != null)
+                foreach (var record in restored)
+                    if (record.Scheme != scheme || !pendingApply) Drop(record);
 
             Restoring = !want.Any && !released;
             var ok = released && acquired;

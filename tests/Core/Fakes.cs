@@ -127,6 +127,18 @@ namespace LidAwake.CoreTests
 
         public void Pass(TimeSpan time)
         {
+            var end = Now + time;
+            while (later.Where(l => !l.Done && l.Due <= end).OrderBy(l => l.Due).FirstOrDefault() is Later item)
+            {
+                if (item.Due > Now) Now = item.Due;
+                item.Done = true; item.Run();
+            }
+            Now = end;
+        }
+
+        /// <summary>노트북이 잠들어 있던 시간. 그동안 예약한 일은 멈춰 있다가 깨어난 뒤 한꺼번에 실행된다.</summary>
+        public void Sleep(TimeSpan time)
+        {
             Now += time;
             foreach (var item in later.Where(l => !l.Done && l.Due <= Now).ToList()) { item.Done = true; item.Run(); }
         }

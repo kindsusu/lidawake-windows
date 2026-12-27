@@ -23,11 +23,15 @@ namespace LidAwake
         private readonly Action<bool?> heat;
         private readonly SmartActivity activity = new SmartActivity();
         private readonly HeatReader reader = new HeatReader();
-        private bool detecting, again, checkingDownloads, downloading, readingHeat;
+        private readonly Func<bool?> scan;
+        private bool detecting, again, scanning, waiting, downloading, readingHeat;
+        private double scanStarted, scanned = Seconds;
 
-        public Detector(Dispatcher ui, Settings settings, Action<IReadOnlyList<string>> found, Action<bool?> heat)
+        /// <param name="found">지금 실행 중인 대상. 확인하지 못했거나 아직 결론이 없으면 부르지 않는다.</param>
+        /// <param name="scan">시험에서 다운로드 폴더 확인을 대신한다.</param>
+        public Detector(Dispatcher ui, Settings settings, Action<IReadOnlyList<string>> found, Action<bool?> heat, Func<bool?>? scan = null)
         {
-            this.ui = ui; this.settings = settings; this.found = found; this.heat = heat;
+            this.ui = ui; this.settings = settings; this.found = found; this.heat = heat; this.scan = scan ?? DownloadInProgress;
         }
 
         private void Run<T>(Func<T> work, T fallback, Action<T> done) => Task.Run(() =>
@@ -45,20 +49,30 @@ namespace LidAwake
             Run(reader.Throttled, null, value => { readingHeat = false; heat(value); });
         }
 
-        public void Request()
+        public void Request() { ScanDownloads(); Ask(); }
+
+        private bool WantDownloads => settings.Triggers.Any(t => t.Id == Trigger.DownloadsId && t.Enabled);
+        /// <summary>10분 넘게 폴더를 읽지 못했으면 받는 중으로 보지 않는다. 폴더가 멈춰도 유지가 끝없이 이어지지 않게 한다.</summary>
+        private bool Downloading => downloading && WantDownloads && Seconds - scanned < 600;
+        private static double Seconds => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
+
+        private void ScanDownloads()
         {
-            var wantDownloads = settings.Triggers.Any(t => t.Id == Trigger.DownloadsId && t.Enabled);
-            if (wantDownloads && !checkingDownloads)
+            if (!WantDownloads || scanning) return;
+            scanning = true;
+            scanStarted = Seconds;
+            Run(scan, null, value =>
             {
-                checkingDownloads = true;
-                Run(DownloadInProgress, false, value =>
-                {
-                    checkingDownloads = false;
-                    var changed = value != downloading;
-                    downloading = value;
-                    if (changed) Request();
-                });
-            }
+                scanning = false;
+                var before = downloading;
+                // 잠깐 읽지 못한 것을 '다운로드 끝'으로 보지 않는다.
+                if (value != null) { downloading = value.Value; scanned = Seconds; }
+                if (waiting || before != downloading) { waiting = false; Ask(); }
+            });
+        }
+
+        private void Ask()
+        {
             if (detecting) { again = true; return; }
             detecting = true;
             // 화면 스레드가 바꾸는 목록을 그대로 넘기지 않는다.
@@ -68,9 +82,12 @@ namespace LidAwake
             Run(() => Probe(triggers, smart), null, hits =>
             {
                 detecting = false;
-                if (again) { again = false; Request(); return; }
+                if (again) { again = false; Ask(); return; }
                 if (hits == null) return;   // 확인하지 못했을 때 '대상 없음'으로 보고 끄지 않는다
-                if (downloading && settings.Triggers.Any(t => t.Id == Trigger.DownloadsId && t.Enabled)) hits.Add("다운로드");
+                if (Downloading) hits.Add("다운로드");
+                // '대상 없음'은 다운로드 폴더까지 새로 본 뒤에만 알린다. 폴더가 멈춰 있으면 30초까지만 기다린다.
+                if (hits.Count == 0 && WantDownloads && scanning && Seconds - scanStarted < 30) { waiting = true; return; }
+                waiting = false;
                 found(hits);
             });
         }
@@ -87,25 +104,28 @@ namespace LidAwake
             names.UnionWith(scripts.Values);
             if (!smart) { activity.Reset(); return Detection.Matching(enabled, names).Select(t => t.Name).ToList(); }
 
-            var ids = activity.ActiveIds(samples, Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency, scripts);
-            return Detection.Matching(enabled.Where(t => !Detection.SmartIds.Contains(t.Id)), names)
+            var ids = activity.ActiveIds(samples, Seconds, scripts);
+            var hits = Detection.Matching(enabled.Where(t => !Detection.SmartIds.Contains(t.Id)), names)
                 .Concat(enabled.Where(t => ids.Contains(t.Id))).Select(t => t.Name).ToList();
+            // 아직 재지 못한 것을 '활동 없음'으로 알리면, 손으로 끈 직후 다시 켜지거나 작업 중에 꺼진다.
+            return hits.Count == 0 && !activity.Conclusive && enabled.Any(t => Detection.SmartIds.Contains(t.Id)) ? null : hits;
         }
 
-        private static bool DownloadInProgress()
+        /// <returns>폴더를 읽지 못하면 null</returns>
+        private static bool? DownloadInProgress()
         {
             var pointer = IntPtr.Zero;
             string? folder;
             try
             {
-                if (NativeMethods.SHGetKnownFolderPath(new Guid("374DE290-123F-4565-9164-39C4925E467B"), 0, IntPtr.Zero, out pointer) != 0) return false;
+                if (NativeMethods.SHGetKnownFolderPath(new Guid("374DE290-123F-4565-9164-39C4925E467B"), 0, IntPtr.Zero, out pointer) != 0) return null;
                 folder = Marshal.PtrToStringUni(pointer);
             }
             finally { Marshal.FreeCoTaskMem(pointer); }
-            if (folder == null || !Directory.Exists(folder)) return false;
+            if (folder == null || !Directory.Exists(folder)) return null;
             var now = DateTime.UtcNow;
             try { return new DirectoryInfo(folder).EnumerateFiles().Any(f => Detection.IsActiveDownload(f.Extension, Modified(f), now)); }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { return false; }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { return null; }
         }
 
         /// <summary>쓰는 중인 파일은 폴더 목록의 시각이 늦게 바뀌므로 파일에서 직접 다시 읽는다.</summary>

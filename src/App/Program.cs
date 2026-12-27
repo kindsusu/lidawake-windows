@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Threading;
 using System.Windows;
+using System.Windows.Threading;
 
 namespace LidAwake
 {
@@ -13,6 +14,18 @@ namespace LidAwake
         private static int Main(string[] args)
         {
             var restoring = args.Contains("--restore");
+            try { return Start(restoring); }
+            catch (UnauthorizedAccessException)
+            {
+                // 관리자 권한으로 이미 실행 중인 앱에는 일반 권한으로 신호를 보낼 수 없다.
+                if (restoring) LeaseFile.Reschedule(new FileStore(AppFolder.Path));
+                else MessageBox.Show("깨어있기가 이미 관리자 권한으로 실행 중입니다. 작업 표시줄 오른쪽 끝의 아이콘을 눌러 여세요.", "깨어있기");
+                return 0;
+            }
+        }
+
+        private static int Start(bool restoring)
+        {
             // 이미 실행 중이면 그쪽 화면을 열고 끝낸다. 두 개가 같은 덮개 설정을 다투지 않게 한다.
             if (!restoring && EventWaitHandle.TryOpenExisting(RevealName, out var running)) { using (running) running.Set(); return 0; }
             using (var instance = new Mutex(false, InstanceName))
@@ -63,7 +76,8 @@ namespace LidAwake
                 {
                     var waiting = ThreadPool.RegisterWaitForSingleObject(reveal, (_, __) => tray.Reveal(), null, Timeout.Infinite, false);
                     tray.Start();
-                    app.Run();
+                    // app.Run()은 숨은 창을 만들어, 로그아웃이 취소돼도 앱을 끝내 버린다. 로그아웃은 MessageWindow가 확정된 뒤에만 처리한다.
+                    Dispatcher.Run();
                     waiting.Unregister(null);
                 }
                 return 0;

@@ -90,6 +90,44 @@ namespace LidAwake.WindowsTests
         });
     }
 
+    public class DetectorTests
+    {
+        private static Settings OnlyDownloads()
+        {
+            var settings = new Settings();
+            settings.Triggers.ForEach(t => t.Enabled = t.Id == Trigger.DownloadsId);
+            return settings;
+        }
+
+        [Fact]
+        public void 다운로드_폴더를_새로_보기_전에는_대상_없음이라고_하지_않는다() => Sta.Run(() =>
+        {
+            using (var gate = new System.Threading.ManualResetEventSlim())
+            {
+                var log = new List<string>();
+                var detector = new Detector(Dispatcher.CurrentDispatcher, OnlyDownloads(), hits => log.Add(string.Join(",", hits)), _ => { }, () => { gate.Wait(20000); return true; });
+                detector.Request();
+                Sta.Wait(() => log.Count > 0, 2); Assert.Empty(log);
+                gate.Set();
+                Assert.True(Sta.Wait(() => log.Count > 0)); Assert.All(log, hits => Assert.Equal("다운로드", hits));
+            }
+        });
+
+        [Fact]
+        public void 다운로드_폴더를_잠깐_읽지_못해도_끝난_것으로_보지_않는다() => Sta.Run(() =>
+        {
+            bool? answer = true;
+            var log = new List<string>();
+            var detector = new Detector(Dispatcher.CurrentDispatcher, OnlyDownloads(), hits => log.Add(string.Join(",", hits)), _ => { }, () => answer);
+            foreach (var (next, expected) in new (bool?, string)[] { (true, "다운로드"), (null, "다운로드"), (false, "") })
+            {
+                answer = next; log.Clear(); detector.Request();
+                Assert.True(Sta.Wait(() => log.Count > 0 && log.Last() == expected), $"{next}: {string.Join("/", log)}");
+                if (next == null) Assert.All(log, hits => Assert.Equal("다운로드", hits));
+            }
+        });
+    }
+
     public class FileTests
     {
         [Fact]

@@ -57,7 +57,7 @@ namespace LidAwake
             messages.Lid += closed => { power.LidState = closed ? LidPosition.Closed : LidPosition.Open; engine.LidChanged(); };
             messages.Power += () => { if (Ready) engine.Tick(); };
             messages.Resumed += () => { power.Invalidate(); if (Ready) engine.Woke(); };
-            messages.SessionEnding += End;
+            messages.SessionEnding += Quit;
             messages.CloseRequested += Quit;
             messages.HotKey += action => { if (Ready) Handle(action); };
             messages.LookChanged += () => { Theme.Refresh(); shownIcon = ""; Show(); };
@@ -76,6 +76,7 @@ namespace LidAwake
             ui.BeginInvoke(new Action(() =>
             {
                 Introduce();
+                if (!Ready) return;
                 detector.ReadHeat();
                 timer.Start();
                 engine.Tick();
@@ -88,11 +89,14 @@ namespace LidAwake
         private void Introduce()
         {
             if (settings.Introduced) return;
-            settings.LidMode = Dialogs.Confirm("덮개를 닫아도 계속 실행할까요?",
+            var keep = Dialogs.Confirm("덮개를 닫아도 계속 실행할까요?",
                 "켜져 있는 동안 Windows 전원 설정의 '덮개를 닫을 때' 동작을 '아무 것도 안 함'으로 바꾸고, 끄면 원래 값으로 되돌립니다. 관리자 권한은 필요 없습니다.\n\n" +
                 "Claude·Codex·Gemini 앱이나 다운로드가 실행 중이면 자동으로 켜집니다. 배터리가 20% 아래로 내려가면 깨어있기가 스스로 꺼집니다. 설정에서 언제든 바꿀 수 있습니다.\n\n" +
                 "아이콘은 작업 표시줄 오른쪽 끝에 있습니다. 보이지 않으면 ^ 를 눌러 찾은 뒤 작업 표시줄로 끌어 놓으세요.",
                 "계속 실행", "원래 설정대로");
+            // 답하기 전에 로그아웃하거나 앱이 닫히면 대답으로 치지 않고 다음에 다시 묻는다.
+            if (ended || ui.HasShutdownStarted) return;
+            settings.LidMode = keep;
             settings.Introduced = true;
             Save();
             engine.Refresh();
@@ -189,7 +193,7 @@ namespace LidAwake
                 case "settings": Menus.Show(BuildMenu(), Handle, panel.SettingsAnchor); return;
                 case "recover": engine.Recover(); return;
                 case "travel": SwitchTravel(); return;
-                case "quit": if (AllowChange()) Quit(); return;
+                case "quit": if (AllowChange()) Leave(); return;
                 case "toggle": Toggle(value); return;
                 case "notice": ChangeNotice(value); return;
                 case "ntfy": SetupNtfy(); return;
@@ -446,7 +450,21 @@ namespace LidAwake
             tray.Visible = false;
         }
 
-        private void Quit() { End(); Application.Current.Shutdown(); }
+        /// <summary>메뉴에서 종료를 골랐다. 되돌리지 못했으면 말없이 사라지지 않고 할 일을 알린다.</summary>
+        private void Leave()
+        {
+            End();
+            if (engine.NeedsRecovery)
+                Dialogs.Alert("덮개 설정을 되돌리지 못했습니다", "덮개를 닫아도 잠들지 않을 수 있습니다. 제어판 → 전원 옵션 → '덮개를 닫으면 수행되는 작업 선택'에서 '절전'으로 바꿔 주세요. 다음에 로그인할 때 한 번 더 되돌려 봅니다.");
+            Quit();
+        }
+
+        private void Quit()
+        {
+            End();
+            Application.Current.Shutdown();
+            ui.BeginInvokeShutdown(DispatcherPriority.Background);
+        }
 
         public void Dispose()
         {

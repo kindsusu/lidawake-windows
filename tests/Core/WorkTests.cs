@@ -80,14 +80,15 @@ namespace LidAwake.CoreTests
         public void 약한_활동은_두_번_이어져야_하고_긴_공백은_무시한다()
         {
             var activity = new SmartActivity();
+            Assert.False(activity.Conclusive);
             WorkSample[] At(long assistant, long other) => new[] { Sample(1002, "Claude", assistant), Sample(1008, "Gemini", assistant), Sample(1007, "Codexception", other) };
-            Assert.Empty(activity.ActiveIds(At(0, 0), 0));
-            Assert.Empty(activity.ActiveIds(At(500, 3000), 15));
-            Assert.Equal(new[] { "claude", "gemini" }, activity.ActiveIds(At(1000, 6000), 30).OrderBy(i => i));
+            Assert.Empty(activity.ActiveIds(At(0, 0), 0)); Assert.False(activity.Conclusive);
+            Assert.Empty(activity.ActiveIds(At(500, 3000), 15)); Assert.False(activity.Conclusive);
+            Assert.Equal(new[] { "claude", "gemini" }, activity.ActiveIds(At(1000, 6000), 30).OrderBy(i => i)); Assert.True(activity.Conclusive);
             activity.Reset();
             Assert.Empty(activity.ActiveIds(At(1000, 6000), 45));
-            Assert.Empty(activity.ActiveIds(new[] { Sample(1002, "Claude", 100_000) }, 500));
-            Assert.Empty(activity.ActiveIds(new[] { Sample(1002, "Claude", 100_005) }, 515));
+            Assert.Empty(activity.ActiveIds(new[] { Sample(1002, "Claude", 100_000) }, 500)); Assert.False(activity.Conclusive);
+            Assert.Empty(activity.ActiveIds(new[] { Sample(1002, "Claude", 100_005) }, 515)); Assert.True(activity.Conclusive);
         }
 
         [Fact]

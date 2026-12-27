@@ -133,14 +133,17 @@ namespace LidAwake.Core
         private HashSet<string> pending = new HashSet<string>();
         private readonly Dictionary<string, double> deadlines = new Dictionary<string, double>();
 
-        public void Reset() { previous.Clear(); lastCheck = null; pending.Clear(); deadlines.Clear(); }
+        /// <summary>마지막 확인을 믿을 수 있는가. 첫 측정이거나 약한 활동을 한 번 더 봐야 하면 false이고, 그때의 '활동 없음'은 결론이 아니다.</summary>
+        public bool Conclusive { get; private set; }
+
+        public void Reset() { previous.Clear(); lastCheck = null; pending.Clear(); deadlines.Clear(); Conclusive = false; }
 
         /// <param name="scripts">node 등으로 도는 도구의 프로세스 번호와 이름</param>
         /// <param name="now">단조 증가하는 초</param>
         public HashSet<string> ActiveIds(IReadOnlyList<WorkSample>? samples, double now, IReadOnlyDictionary<int, string>? scripts = null)
         {
             foreach (var id in deadlines.Where(d => d.Value <= now).Select(d => d.Key).ToList()) deadlines.Remove(id);
-            if (samples == null) return new HashSet<string>(deadlines.Keys);
+            if (samples == null) { Conclusive = false; return new HashSet<string>(deadlines.Keys); }
             var elapsed = now - (lastCheck ?? now);
             if (lastCheck != null && elapsed < 1) return new HashSet<string>(deadlines.Keys);
 
@@ -163,7 +166,7 @@ namespace LidAwake.Core
             lastCheck = now;
 
             // 첫 측정, 긴 공백 뒤, 번호가 재사용된 프로세스의 누적값은 새 활동으로 보지 않는다.
-            if (elapsed <= 0 || elapsed > Grace) { pending.Clear(); return new HashSet<string>(deadlines.Keys); }
+            if (elapsed <= 0 || elapsed > Grace) { pending.Clear(); Conclusive = false; return new HashSet<string>(deadlines.Keys); }
             var usage = new Dictionary<string, double>();
             foreach (var sample in samples)
             {
@@ -191,6 +194,7 @@ namespace LidAwake.Core
                 next.Add(pair.Key);
             }
             pending = next;
+            Conclusive = deadlines.Count > 0 || pending.Count == 0;
             return new HashSet<string>(deadlines.Keys);
         }
     }
