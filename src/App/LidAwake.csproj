@@ -9,7 +9,7 @@
     <AssemblyName>LidAwake</AssemblyName>
     <RootNamespace>LidAwake</RootNamespace>
     <AssemblyTitle>깨어있기</AssemblyTitle>
-    <Description>노트북 덮개를 닫아도 작업이 계속되게 하는 트레이 앱</Description>
+    <Description>노트북 덮개를 닫아도 작업이 계속되게 하는 작업 표시줄 앱</Description>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <EnableDefaultPageItems>false</EnableDefaultPageItems>

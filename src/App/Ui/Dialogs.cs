@@ -310,7 +310,7 @@ namespace LidAwake.Ui
             protected override void OnSourceInitialized(EventArgs e)
             {
                 base.OnSourceInitialized(e);
-                UiNative.BringToPrimary(new WindowInteropHelper(this).Handle, UiNative.Primary());
+                UiNative.BringTo(new WindowInteropHelper(this).Handle, UiNative.Primary());
             }
 
             protected override void OnRenderSizeChanged(SizeChangedInfo sizeInfo)
