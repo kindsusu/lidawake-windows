@@ -1,0 +1,27 @@
+<!-- 대화상자의 틀. 제목·설명·본문·버튼은 Dialogs.cs가 채운다. -->
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      Language="ko-KR" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display"
+      TextElement.FontFamily="Segoe UI, Malgun Gothic" TextElement.FontSize="13" TextElement.Foreground="{DynamicResource Brush.Text}">
+  <Border Margin="14" CornerRadius="10" Background="{DynamicResource Brush.Surface}" Opacity="{DynamicResource Shadow}">
+    <Border.Effect>
+      <DropShadowEffect BlurRadius="14" ShadowDepth="2" Direction="270" Opacity="0.35" />
+    </Border.Effect>
+  </Border>
+  <AdornerDecorator Margin="14">
+    <Border CornerRadius="10" BorderThickness="1" Padding="22,20,22,18" SnapsToDevicePixels="True"
+            Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Edge}" RenderOptions.ClearTypeHint="Enabled">
+      <!-- 화면이 낮으면 설명 글만 스크롤된다. 탭 순서는 본문, 버튼 순이다. -->
+      <DockPanel>
+        <TextBlock x:Name="Heading" DockPanel.Dock="Top" FontSize="17" FontWeight="Bold" TextWrapping="Wrap" />
+        <StackPanel x:Name="Buttons" DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0"
+                    KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="2" />
+        <Border x:Name="Body" DockPanel.Dock="Bottom" Margin="0,14,0,0" Visibility="Collapsed"
+                KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="1" />
+        <ScrollViewer Focusable="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Margin="0,10,0,0">
+          <TextBlock x:Name="Message" TextWrapping="Wrap" LineHeight="20" Foreground="{DynamicResource Brush.Muted}" />
+        </ScrollViewer>
+      </DockPanel>
+    </Border>
+  </AdornerDecorator>
+</Grid>

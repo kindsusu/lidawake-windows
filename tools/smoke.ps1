@@ -1,0 +1,118 @@
+﻿# 만들어진 exe를 실제로 띄워 덮개 설정을 바꾸고, 강제 종료 뒤 되돌리는지 확인한다.
+# 전원 설정을 바꾸므로 자동 시험 PC(CI)에서만 돌린다. 내 PC에서 돌리려면 -Force. 끝나면 처음 값으로 되돌린다.
+param([string]$Exe = 'dist/app/LidAwake.exe', [string]$Screens = 'TestResults/screens', [switch]$Force)
+$ErrorActionPreference = 'Stop'
+if (-not $env:CI -and -not $Force) { throw '전원 설정을 바꾸는 시험입니다. 내 PC에서 돌리려면 -Force를 붙이세요.' }
+$Exe = (Resolve-Path $Exe).Path
+New-Item $Screens -ItemType Directory -Force | Out-Null
+$Screens = (Resolve-Path $Screens).Path
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+Add-Type -Namespace Smoke -Name Native -MemberDefinition @'
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string className, string title);
+[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, int message, IntPtr w, IntPtr l);
+'@
+
+$runOnce = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce'
+$data = Join-Path ([IO.Path]::GetTempPath()) "LidAwake-smoke-$([guid]::NewGuid().ToString('N'))"
+$env:LIDAWAKE_DATA = $data
+New-Item $data -ItemType Directory | Out-Null
+
+function Get-Lid {
+    $values = @(& powercfg /q SCHEME_CURRENT SUB_BUTTONS LIDACTION | Where-Object { $_ -match '0x' } | Select-Object -Last 2 | ForEach-Object { [Convert]::ToInt32(($_ -replace '.*0x', '').Trim(), 16) })
+    if ($values.Count -ne 2) { throw '덮개 값을 읽지 못함' }
+    "$($values[0]),$($values[1])"
+}
+function Set-Lid([int]$ac, [int]$dc) {
+    & powercfg /setacvalueindex SCHEME_CURRENT SUB_BUTTONS LIDACTION $ac
+    & powercfg /setdcvalueindex SCHEME_CURRENT SUB_BUTTONS LIDACTION $dc
+    & powercfg /setactive SCHEME_CURRENT
+}
+function Wait-For([string]$what, [scriptblock]$test, [int]$seconds = 60) {
+    $end = (Get-Date).AddSeconds($seconds)
+    while (-not (& $test)) {
+        if ((Get-Date) -gt $end) { throw "시간 초과: $what (덮개 값 $(Get-Lid))" }
+        Start-Sleep -Milliseconds 300
+    }
+    Write-Host "  통과: $what"
+}
+function Assert-That([string]$what, [bool]$ok) { if (-not $ok) { throw "실패: $what (덮개 값 $(Get-Lid))" }; Write-Host "  통과: $what" }
+function Save-Screen([string]$name) {
+    try {
+        $area = [Windows.Forms.SystemInformation]::VirtualScreen
+        $image = New-Object Drawing.Bitmap $area.Width, $area.Height
+        $canvas = [Drawing.Graphics]::FromImage($image)
+        $canvas.CopyFromScreen($area.Location, [Drawing.Point]::Empty, $area.Size)
+        $image.Save((Join-Path $Screens "$name.png"))
+        $canvas.Dispose(); $image.Dispose()
+    } catch { Write-Host "  화면 저장 못 함: $_" }
+}
+function Has-RestoreEntry { $null -ne (Get-ItemProperty $runOnce -Name LidAwakeRestore -ErrorAction SilentlyContinue) }
+
+$first = Get-Lid
+$app = $null
+Write-Host "처음 덮개 값(충전기,배터리): $first"
+try {
+    Set-Lid 1 2
+    Assert-That '시험용 값 준비' ((Get-Lid) -eq '1,2')
+
+    Write-Host '1. 처음 실행: 물어보기 전에는 덮개 설정을 바꾸지 않는다'
+    $app = Start-Process $Exe -PassThru
+    Start-Sleep 12
+    Assert-That '앱이 떠 있음' (-not $app.HasExited)
+    Assert-That '덮개 값 그대로' ((Get-Lid) -eq '1,2')
+    Save-Screen 'desktop-first-run'
+    Stop-Process -Id $app.Id -Force; $app.WaitForExit()
+
+    Write-Host '2. 대상 앱이 실행 중이면 자동으로 켜지고 덮개 설정을 바꾼다'
+    $shell = (Get-Process -Id $PID).ProcessName
+    @{ Introduced = $true; NtfyTopic = ''; SoundEnabled = $false
+       Triggers = @(@{ Id = 'app:smoke'; Name = '시험 대상'; ProcessNames = @($shell); NameContains = @(); Enabled = $true; BuiltIn = $false }) } |
+        ConvertTo-Json -Depth 5 | ForEach-Object { [IO.File]::WriteAllText((Join-Path $data 'settings.json'), $_) }
+    $app = Start-Process $Exe -PassThru
+    Wait-For '덮개 값이 0,0' { (Get-Lid) -eq '0,0' }
+    Assert-That '원래 값을 파일에 남김' (Test-Path (Join-Path $data 'lid-lease.json'))
+    Assert-That '다음 로그인 때 복구 예약' (Has-RestoreEntry)
+    $requests = (& powercfg /requests) -join "`n"
+    if ($LASTEXITCODE -eq 0) { Assert-That 'Windows가 잠자기 방지 요청을 인식' ($requests -match 'LidAwake\.exe') } else { Write-Host '  확인 못 함: powercfg /requests는 관리자 권한이 필요함' }
+
+    Write-Host '3. 한 번 더 실행하면 새로 띄우지 않고 화면만 연다'
+    $second = Start-Process $Exe -PassThru
+    Assert-That '두 번째 실행은 바로 끝남' ($second.WaitForExit(15000) -and $second.ExitCode -eq 0)
+    Start-Sleep 3
+    Save-Screen 'desktop-panel'
+    Remove-ItemProperty $runOnce -Name LidAwakeRestore
+    $busy = Start-Process $Exe -ArgumentList '--restore' -PassThru -Wait
+    Assert-That '유지 중의 로그인 복구는 값을 건드리지 않고 예약만 다시 검' ($busy.ExitCode -eq 0 -and (Get-Lid) -eq '0,0' -and (Has-RestoreEntry))
+
+    Write-Host '4. 강제 종료하면 값이 남고, 복구 실행이 되돌린다'
+    Stop-Process -Id $app.Id -Force; $app.WaitForExit()
+    Assert-That '강제 종료 직후에는 값이 남아 있음' ((Get-Lid) -eq '0,0')
+    $restore = Start-Process $Exe -ArgumentList '--restore' -PassThru -Wait
+    Assert-That '복구 실행 성공' ($restore.ExitCode -eq 0)
+    Assert-That '원래 값 1,2로 돌아옴' ((Get-Lid) -eq '1,2')
+    Assert-That '기록과 예약을 지움' (-not (Test-Path (Join-Path $data 'lid-lease.json')) -and -not (Has-RestoreEntry))
+
+    Write-Host '5. 강제 종료 뒤 앱을 다시 켜도 원래 값을 잃지 않고, 정상 종료하면 되돌린다'
+    $app = Start-Process $Exe -PassThru
+    Wait-For '다시 켜짐' { (Get-Lid) -eq '0,0' }
+    Stop-Process -Id $app.Id -Force; $app.WaitForExit()
+    $app = Start-Process $Exe -PassThru
+    Wait-For '복구 후 다시 켜짐' { ((Get-Lid) -eq '0,0') -and ((Get-Content (Join-Path $data 'usage.json') -Raw -Encoding UTF8) -match '남은 덮개 설정 복구') }
+    $window = [Smoke.Native]::FindWindow($null, 'LidAwake')
+    Assert-That '앱의 숨은 창을 찾음' ($window -ne [IntPtr]::Zero)
+    [Smoke.Native]::PostMessage($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+    Assert-That '정상 종료됨' ($app.WaitForExit(15000))
+    Assert-That '원래 값 1,2로 돌아옴' ((Get-Lid) -eq '1,2')
+    Assert-That '기록과 예약을 지움' (-not (Test-Path (Join-Path $data 'lid-lease.json')) -and -not (Has-RestoreEntry))
+    Assert-That '오류 기록 없음' (-not (Test-Path (Join-Path $data 'error.log')))
+    Write-Host '모두 통과'
+}
+finally {
+    if ($app -and -not $app.HasExited) { Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue }
+    $log = Join-Path $data 'error.log'
+    if (Test-Path $log) { Write-Host '--- error.log'; Get-Content $log -Encoding UTF8 }
+    $parts = $first.Split(',')
+    Set-Lid ([int]$parts[0]) ([int]$parts[1])
+    Remove-ItemProperty $runOnce -Name LidAwakeRestore -ErrorAction SilentlyContinue
+    Remove-Item $data -Recurse -Force -ErrorAction SilentlyContinue
+}

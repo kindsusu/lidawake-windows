@@ -1,0 +1,16 @@
+<Project>
+  <PropertyGroup>
+    <Version>0.9.0</Version>
+    <Authors>kindsusu</Authors>
+    <Product>깨어있기</Product>
+    <Copyright>Copyright (c) 2026 kindsusu. MIT License</Copyright>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Deterministic>true</Deterministic>
+    <!-- 실행 파일에 빌드한 사람의 폴더 경로가 남지 않게 한다 -->
+    <PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+</Project>

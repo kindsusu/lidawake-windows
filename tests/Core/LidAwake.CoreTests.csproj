@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 전원 정책 시험. Windows 기능을 쓰지 않아 맥·리눅스에서도 돌아간다. Windows에서는 실제 배포 환경인 net48로도 돌린다. -->
+  <PropertyGroup>
+    <TargetFrameworks>net10.0</TargetFrameworks>
+    <TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('Windows'))">net10.0;net48</TargetFrameworks>
+    <IsPackable>false</IsPackable>
+    <AssemblyName>LidAwake.CoreTests</AssemblyName>
+    <RootNamespace>LidAwake.CoreTests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\src\Core\*.cs" LinkBase="Core" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+    <Reference Include="System.Runtime.Serialization" Condition="'$(TargetFramework)' == 'net48'" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,75 @@
+name: Windows 빌드와 시험
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # 두 작업은 서로 기다리지 않고 동시에 돈다.
+  core:
+    name: 판단 로직 시험
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test tests/Core/LidAwake.CoreTests.csproj -c Release
+
+  build:
+    name: 빌드와 실제 Windows 시험
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: 이 Windows의 전원·발열 정보
+        shell: pwsh
+        run: |
+          [Environment]::OSVersion.VersionString
+          powercfg /a
+          powercfg /q SCHEME_CURRENT SUB_BUTTONS LIDACTION
+          try { Get-Counter -ListSet 'Thermal Zone Information' | Format-List CounterSetName, Description, Paths } catch { "발열 카운터 없음: $_" }
+          Add-Type -AssemblyName System
+          try {
+            $set = [Diagnostics.PerformanceCounterCategory]::new('Thermal Zone Information')
+            $name = $set.GetInstanceNames() | Select-Object -First 1
+            $counters = if ($name) { $set.GetCounters($name) } else { @('% Passive Limit', 'Throttle Reasons') | ForEach-Object { [Diagnostics.PerformanceCounter]::new('Thermal Zone Information', $_, '_', $true) } }
+            foreach ($c in $counters) { "$($c.CounterName): $($c.CounterHelp)" }
+          } catch { "발열 카운터 설명을 읽지 못함: $_" }
+          exit 0
+
+      - name: 시험, 빌드, 묶기
+        shell: pwsh
+        run: ./build.ps1 -SkipCore
+
+      - name: 실제 exe로 덮개 설정 변경과 복구 확인
+        shell: pwsh
+        run: ./tools/smoke.ps1
+
+      - name: 산출물 올리기
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: LidAwake-windows
+          path: |
+            dist/*.zip
+            dist/*.sha256
+            dist/app/LidAwake.exe
+          if-no-files-found: warn
+
+      - name: 시험 기록과 화면 올리기
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: TestResults
+          if-no-files-found: warn

@@ -1,0 +1,360 @@
+<!--
+  트레이 패널. 값은 PanelModel에서 읽고, 누른 일은 Send(앱에 전달)와 Go(화면 이동)로만 내보낸다.
+  모양 이름(Row, Pill 등)은 Styles.xaml, 색(Brush.*)은 Theme.cs에 있다.
+-->
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      Width="384" Height="564" Language="ko-KR" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display"
+      TextElement.FontFamily="Segoe UI, Malgun Gothic" TextElement.FontSize="13" TextElement.Foreground="{DynamicResource Brush.Text}">
+  <Grid.Resources>
+    <BooleanToVisibilityConverter x:Key="Show" />
+
+    <DataTemplate x:Key="JobLine">
+      <Grid Margin="0,8,0,0">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <TextBlock Text="{Binding}" ToolTip="{Binding}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="10,0,0,0" VerticalAlignment="Center">
+          <Ellipse Width="6" Height="6" Fill="{DynamicResource Brush.Success}" VerticalAlignment="Center" />
+          <TextBlock Text="실행 중" FontSize="12" Margin="6,0,0,0" Foreground="{DynamicResource Brush.Muted}" VerticalAlignment="Center" />
+        </StackPanel>
+      </Grid>
+    </DataTemplate>
+
+    <DataTemplate x:Key="HistoryLine">
+      <StackPanel>
+        <TextBlock Text="{Binding}" TextWrapping="Wrap" LineHeight="19" Margin="0,8,0,8" />
+        <Border Style="{DynamicResource Line}" />
+      </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate x:Key="ProfileLine">
+      <Button Style="{DynamicResource Row}" Padding="6,7,6,7" MinHeight="46" Command="{Binding Pick}" CommandParameter="{Binding Name}"
+              AutomationProperties.Name="{Binding Spoken}">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="30" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <Control Style="{DynamicResource Glyph}" Tag="{Binding Glyph}" HorizontalAlignment="Left" Foreground="{DynamicResource Brush.Muted}" />
+          <StackPanel Grid.Column="1" VerticalAlignment="Center">
+            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+            <TextBlock Style="{DynamicResource Caption}" Text="{Binding Summary}" Margin="0,2,0,0" />
+          </StackPanel>
+          <Control Grid.Column="2" Style="{DynamicResource Glyph}" Tag="&#xE73E;" FontSize="14" Margin="10,0,0,0"
+                   Foreground="{DynamicResource Brush.Accent}" Visibility="{Binding Selected, Converter={StaticResource Show}}" />
+        </Grid>
+      </Button>
+    </DataTemplate>
+  </Grid.Resources>
+
+  <!-- 그림자는 글자의 부모가 아닌 따로 둔 판에 준다. 부모에 주면 글자가 흐려진다. -->
+  <Border Margin="12" CornerRadius="10" Background="{DynamicResource Brush.Surface}" Opacity="{DynamicResource Shadow}">
+    <Border.Effect>
+      <DropShadowEffect BlurRadius="12" ShadowDepth="2" Direction="270" Opacity="0.35" />
+    </Border.Effect>
+  </Border>
+
+  <AdornerDecorator Margin="12">
+    <Border CornerRadius="10" BorderThickness="1" Padding="17,15,17,7" SnapsToDevicePixels="True"
+            Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Edge}" RenderOptions.ClearTypeHint="Enabled">
+      <Grid KeyboardNavigation.TabNavigation="Cycle">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- 첫 화면의 머리: 앱 그림, 상태, 주 스위치 -->
+        <Grid Margin="0,0,0,13" Visibility="{Binding IsHome, Converter={StaticResource Show}}">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <Image x:Name="AppIcon" Width="46" Height="46" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" />
+          <StackPanel Grid.Column="1" Margin="11,0,8,0" VerticalAlignment="Center">
+            <TextBlock Text="{Binding Title}" ToolTip="{Binding Title}" FontSize="17" FontWeight="Bold" TextWrapping="Wrap"
+                       TextTrimming="CharacterEllipsis" MaxHeight="48" />
+            <DockPanel Margin="0,3,0,0">
+              <DockPanel.Style>
+                <Style TargetType="DockPanel">
+                  <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Muted}" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding Active}" Value="True">
+                      <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Success}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Attention}" Value="True">
+                      <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Caution}" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </DockPanel.Style>
+              <Control DockPanel.Dock="Left" Style="{DynamicResource Art}" Tag="{Binding Art}" Width="14" Height="14" Margin="0,2,6,0" VerticalAlignment="Top" />
+              <TextBlock Text="{Binding Detail}" ToolTip="{Binding Detail}" FontSize="12" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="50" />
+            </DockPanel>
+          </StackPanel>
+          <Border x:Name="PowerHost" Grid.Column="2" VerticalAlignment="Center" Visibility="{Binding AllowSession, Converter={StaticResource Show}}" />
+        </Grid>
+
+        <!-- 하위 화면의 머리: 뒤로, 제목 -->
+        <DockPanel Margin="-4,0,0,10" Visibility="{Binding IsSub, Converter={StaticResource Show}}">
+          <Button x:Name="Back" Style="{DynamicResource Row}" DockPanel.Dock="Left" Width="34" Height="34" Padding="0" Command="{Binding Go}"
+                  CommandParameter="home" ToolTip="메인 화면으로" AutomationProperties.Name="메인 화면으로 돌아가기">
+            <Control Style="{DynamicResource Glyph}" Tag="&#xE76B;" FontSize="13" HorizontalAlignment="Center" />
+          </Button>
+          <TextBlock Text="{Binding PageTitle}" FontSize="17" FontWeight="Bold" Margin="6,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        </DockPanel>
+
+        <!-- 첫 화면. 오른쪽 여백 12는 스크롤 막대 자리다. -->
+        <ScrollViewer x:Name="HomePage" Grid.Row="1" Margin="0,0,-13,0" Focusable="False" HorizontalScrollBarVisibility="Disabled"
+                      VerticalScrollBarVisibility="Auto" Visibility="{Binding IsHome, Converter={StaticResource Show}}">
+          <StackPanel Margin="0,1,13,4">
+
+            <Border CornerRadius="8" BorderThickness="1" Padding="13,12,13,13" SnapsToDevicePixels="True">
+              <Border.Style>
+                <Style TargetType="Border">
+                  <Setter Property="Background" Value="{DynamicResource Brush.Card}" />
+                  <Setter Property="BorderBrush" Value="{DynamicResource Brush.CardLine}" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding Attention}" Value="True">
+                      <Setter Property="Background" Value="{DynamicResource Brush.WarnCard}" />
+                      <Setter Property="BorderBrush" Value="{DynamicResource Brush.WarnLine}" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </Border.Style>
+              <StackPanel>
+                <!-- 복구·이동 모드·자동·수동·꺼짐 -->
+                <DockPanel Visibility="{Binding ShowHeading, Converter={StaticResource Show}}">
+                  <Grid DockPanel.Dock="Left" Width="26">
+                    <Grid.Style>
+                      <Style TargetType="Grid">
+                        <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Accent}" />
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding ShowRecovery}" Value="True">
+                            <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Caution}" />
+                          </DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </Grid.Style>
+                    <Control Style="{DynamicResource Art}" Tag="{Binding HeadingArt}" HorizontalAlignment="Left"
+                             Visibility="{Binding HasHeadingArt, Converter={StaticResource Show}}" />
+                    <Control Style="{DynamicResource Glyph}" Tag="{Binding HeadingGlyph}" HorizontalAlignment="Left"
+                             Visibility="{Binding HasHeadingGlyph, Converter={StaticResource Show}}" />
+                  </Grid>
+                  <TextBlock Style="{DynamicResource Heading}" Text="{Binding Heading}" />
+                </DockPanel>
+
+                <!-- 타이머 -->
+                <StackPanel Orientation="Horizontal" Visibility="{Binding ShowTimer, Converter={StaticResource Show}}">
+                  <Control Style="{DynamicResource Glyph}" Tag="&#xE916;" FontSize="18" Margin="0,2,9,0" Foreground="{DynamicResource Brush.Accent}" />
+                  <TextBlock Text="{Binding TimeLeft}" FontSize="26" FontWeight="Bold" VerticalAlignment="Bottom" />
+                  <TextBlock Text="남음" FontSize="14" FontWeight="SemiBold" Margin="8,0,0,5" VerticalAlignment="Bottom" />
+                </StackPanel>
+
+                <!-- 연결한 작업 -->
+                <StackPanel Visibility="{Binding ShowJobs, Converter={StaticResource Show}}">
+                  <Button x:Name="JobsHeading" Style="{DynamicResource Row}" Margin="-5,-4,-5,0" Command="{Binding Go}" CommandParameter="jobs"
+                          AutomationProperties.Name="마지막 작업이 끝날 때까지" AutomationProperties.HelpText="연결한 작업 모두 보기">
+                    <DockPanel>
+                      <Control DockPanel.Dock="Left" Style="{DynamicResource Glyph}" Tag="&#xE756;" Margin="0,0,10,0" Foreground="{DynamicResource Brush.Accent}" />
+                      <Control DockPanel.Dock="Right" Style="{DynamicResource Glyph}" Tag="&#xE76C;" FontSize="10" Margin="8,0,0,0" Foreground="{DynamicResource Brush.Muted}" />
+                      <TextBlock Style="{DynamicResource Heading}" Text="마지막 작업이 끝날 때까지" />
+                    </DockPanel>
+                  </Button>
+                  <ItemsControl ItemsSource="{Binding FirstJobs}" ItemTemplate="{StaticResource JobLine}" Focusable="False" />
+                  <Button Style="{DynamicResource Link}" HorizontalAlignment="Left" Margin="-5,6,0,-4" Content="{Binding MoreJobs}" Command="{Binding Go}"
+                          CommandParameter="jobs" Visibility="{Binding HasMoreJobs, Converter={StaticResource Show}}" />
+                </StackPanel>
+
+                <TextBlock Style="{DynamicResource Caption}" Text="{Binding Caption}" Margin="0,8,0,0" />
+                <TextBlock Style="{DynamicResource Caption}" Text="{Binding Caption2}" Margin="0,8,0,0" />
+
+                <DockPanel Margin="0,10,0,0" Visibility="{Binding HasCaution, Converter={StaticResource Show}}"
+                           TextElement.Foreground="{DynamicResource Brush.Caution}">
+                  <Control DockPanel.Dock="Left" Style="{DynamicResource Glyph}" Tag="&#xE7BA;" FontSize="14" Margin="0,2,8,0" VerticalAlignment="Top" />
+                  <TextBlock Text="{Binding Caution}" FontSize="12" LineHeight="18" TextWrapping="Wrap" />
+                </DockPanel>
+
+                <StackPanel Visibility="{Binding ShowRecovery, Converter={StaticResource Show}}">
+                  <Button Style="{DynamicResource Pill}" Tag="primary" Margin="0,11,0,0" Content="복구 다시 시도" Command="{Binding Send}" CommandParameter="recover" />
+                  <Button Style="{DynamicResource Pill}" Margin="0,8,0,0" Content="이 앱의 일반 잠자기 방지만 끄기" Command="{Binding Send}" CommandParameter="power"
+                          Visibility="{Binding ShowRelease, Converter={StaticResource Show}}" />
+                </StackPanel>
+                <Button Style="{DynamicResource Pill}" Margin="0,11,0,0" Content="이동 모드 해제" Command="{Binding Send}" CommandParameter="travel"
+                        Visibility="{Binding ShowTravel, Converter={StaticResource Show}}" />
+                <UniformGrid Columns="2" Margin="-4,11,-4,0" Visibility="{Binding ShowTimer, Converter={StaticResource Show}}">
+                  <Button Style="{DynamicResource Pill}" Margin="4,0,4,0" Content="15분 연장" Command="{Binding Send}" CommandParameter="extend:15" />
+                  <Button Style="{DynamicResource Pill}" Tag="primary" Margin="4,0,4,0" Content="30분 연장" Command="{Binding Send}" CommandParameter="extend:30" />
+                </UniformGrid>
+              </StackPanel>
+            </Border>
+
+            <StackPanel Margin="0,11,0,0" Visibility="{Binding AllowSession, Converter={StaticResource Show}}">
+              <Grid Margin="2,0,0,4" MinHeight="24">
+                <TextBlock Text="유지 시간" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Muted}" VerticalAlignment="Center" HorizontalAlignment="Left" />
+                <TextBlock Text="타이머로 전환" FontSize="12" Foreground="{DynamicResource Brush.Muted}" VerticalAlignment="Center" HorizontalAlignment="Right"
+                           Visibility="{Binding CanSwitchToTimer, Converter={StaticResource Show}}" />
+                <Button Style="{DynamicResource Link}" HorizontalAlignment="Right" Content="작업 연결…" Command="{Binding Send}" CommandParameter="jobs"
+                        ToolTip="실행 중인 작업을 연결해 모두 끝날 때까지 유지합니다." Visibility="{Binding CanLinkJobs, Converter={StaticResource Show}}" />
+              </Grid>
+              <UniformGrid Columns="5" Margin="-3,0,-3,12">
+                <Button Style="{DynamicResource Pill}" Margin="3,0,3,0" Padding="2,4,2,4" Content="30분" Command="{Binding Send}" CommandParameter="time:30" />
+                <Button Style="{DynamicResource Pill}" Margin="3,0,3,0" Padding="2,4,2,4" Content="1시간" Command="{Binding Send}" CommandParameter="time:60" />
+                <Button Style="{DynamicResource Pill}" Margin="3,0,3,0" Padding="2,4,2,4" Content="2시간" Command="{Binding Send}" CommandParameter="time:120" />
+                <Button Style="{DynamicResource Pill}" Margin="3,0,3,0" Padding="2,4,2,4" Content="계속" Tag="{Binding ForeverTag}" Command="{Binding Send}" CommandParameter="time:0"
+                        AutomationProperties.Name="직접 끌 때까지 유지" />
+                <Button x:Name="More" Style="{DynamicResource Pill}" Margin="3,0,3,0" Padding="2,4,2,4" Command="{Binding Send}" CommandParameter="more"
+                        ToolTip="다른 유지 시간 선택" AutomationProperties.Name="다른 유지 시간 선택">
+                  <Control Style="{DynamicResource Glyph}" Tag="&#xE712;" />
+                </Button>
+              </UniformGrid>
+              <Border Style="{DynamicResource Line}" Margin="0,0,0,3" />
+              <Border x:Name="DisplayHost">
+                <DockPanel>
+                  <Control DockPanel.Dock="Left" Style="{DynamicResource Glyph}" Tag="&#xE7F4;" Margin="0,0,14,0" Foreground="{DynamicResource Brush.Muted}" />
+                  <TextBlock Text="화면도 켜 두기" FontWeight="Medium" VerticalAlignment="Center" TextWrapping="Wrap" />
+                </DockPanel>
+              </Border>
+              <Button x:Name="ProfilesRow" Style="{DynamicResource NavRow}" Tag="&#xE821;" Content="작업 프로필" ToolTip="{Binding ProfileTip}"
+                      AutomationProperties.HelpText="{Binding Profile}" Command="{Binding Go}" CommandParameter="profiles" />
+              <Button Style="{DynamicResource NavRow}" Content="이동 모드" Command="{Binding Send}" CommandParameter="travel">
+                <Button.Tag>
+                  <Control x:Name="TravelArt" Style="{DynamicResource Art}" HorizontalAlignment="Left" />
+                </Button.Tag>
+              </Button>
+            </StackPanel>
+
+            <Button x:Name="ProtectionRow" Style="{DynamicResource NavRow}" Tag="&#xEA18;" Content="배터리·발열 보호" ToolTip="{Binding ProtectionTip}"
+                    AutomationProperties.HelpText="{Binding Protection}" Command="{Binding Go}" CommandParameter="protection" />
+            <DockPanel Margin="5,4,5,0" TextElement.Foreground="{DynamicResource Brush.Muted}" Visibility="{Binding HasEstimate, Converter={StaticResource Show}}">
+              <Control DockPanel.Dock="Left" Style="{DynamicResource Glyph}" Tag="&#xE857;" FontSize="14" Margin="0,2,8,0" VerticalAlignment="Top" />
+              <TextBlock Text="{Binding Estimate}" FontSize="12" LineHeight="18" TextWrapping="Wrap" />
+            </DockPanel>
+          </StackPanel>
+        </ScrollViewer>
+
+        <!-- 최근 기록. 누를 것이 없는 화면이라 스크롤 영역이 초점을 받아 방향키로 읽을 수 있게 한다. -->
+        <ScrollViewer x:Name="HistoryPage" Grid.Row="1" Margin="0,0,-13,0" Focusable="True" FocusVisualStyle="{DynamicResource FocusRing}" HorizontalScrollBarVisibility="Disabled"
+                      VerticalScrollBarVisibility="Auto" AutomationProperties.Name="최근 기록" Visibility="{Binding IsHistory, Converter={StaticResource Show}}">
+          <StackPanel Margin="3,1,13,4">
+            <DockPanel>
+              <Control DockPanel.Dock="Left" Style="{DynamicResource Glyph}" Tag="&#xE916;" Margin="0,0,10,0" Foreground="{DynamicResource Brush.Accent}" />
+              <TextBlock Style="{DynamicResource Heading}" Text="오늘의 사용량" />
+            </DockPanel>
+            <TextBlock Text="{Binding TodayText}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,10,0,0" />
+            <TextBlock Style="{DynamicResource Caption}" Text="{Binding Estimate}" Margin="0,8,0,0" />
+            <Border Style="{DynamicResource Line}" Margin="0,13,0,13" />
+            <DockPanel>
+              <Control DockPanel.Dock="Left" Style="{DynamicResource Glyph}" Tag="&#xE81C;" Margin="0,0,10,0" Foreground="{DynamicResource Brush.Accent}" />
+              <TextBlock Style="{DynamicResource Heading}" Text="최근 활동" />
+            </DockPanel>
+            <TextBlock Style="{DynamicResource Caption}" Text="{Binding HistoryEmpty}" Margin="0,10,0,0" />
+            <ItemsControl ItemsSource="{Binding History}" ItemTemplate="{StaticResource HistoryLine}" Focusable="False" Margin="0,4,0,0" />
+          </StackPanel>
+        </ScrollViewer>
+
+        <!-- 작업 프로필 -->
+        <ScrollViewer x:Name="ProfilesPage" Grid.Row="1" Margin="0,0,-13,0" Focusable="False" HorizontalScrollBarVisibility="Disabled"
+                      VerticalScrollBarVisibility="Auto" Visibility="{Binding IsProfiles, Converter={StaticResource Show}}">
+          <StackPanel Margin="0,1,13,4">
+            <ItemsControl ItemsSource="{Binding Profiles}" ItemTemplate="{StaticResource ProfileLine}" Focusable="False" />
+            <Border Style="{DynamicResource Line}" Margin="0,6,0,3" />
+            <Button Style="{DynamicResource NavRow}" Tag="&#xE713;" Content="프로필 편집" Command="{Binding Send}" CommandParameter="settings" />
+            <Border x:Name="SmartHost">
+              <DockPanel>
+                <Control DockPanel.Dock="Left" Style="{DynamicResource Glyph}" Tag="&#xE945;" Margin="0,0,14,0" Foreground="{DynamicResource Brush.Muted}" />
+                <TextBlock Text="스마트 자동 감지" FontWeight="Medium" VerticalAlignment="Center" TextWrapping="Wrap" />
+              </DockPanel>
+            </Border>
+            <TextBlock Style="{DynamicResource Caption}" Margin="5,2,5,4"
+                       Text="지원하는 AI 앱의 작업 활동을 감지합니다. 작업이 끝날 때까지 확실히 유지하려면 해당 작업을 직접 연결하세요." />
+            <Border x:Name="HotkeysHost">
+              <DockPanel>
+                <Control DockPanel.Dock="Left" Style="{DynamicResource Glyph}" Tag="&#xE765;" Margin="0,0,14,0" Foreground="{DynamicResource Brush.Muted}" />
+                <TextBlock Text="전역 단축키" FontWeight="Medium" VerticalAlignment="Center" TextWrapping="Wrap" />
+              </DockPanel>
+            </Border>
+            <TextBlock Style="{DynamicResource Caption}" Margin="5,2,5,0" Text="Ctrl+Alt+Shift+K 켜기·끄기&#10;Ctrl+Alt+Shift+E 타이머 30분 연장" />
+          </StackPanel>
+        </ScrollViewer>
+
+        <!-- 연결한 작업 -->
+        <ScrollViewer x:Name="JobsPage" Grid.Row="1" Margin="0,0,-13,0" Focusable="False" HorizontalScrollBarVisibility="Disabled"
+                      VerticalScrollBarVisibility="Auto" Visibility="{Binding IsJobs, Converter={StaticResource Show}}">
+          <StackPanel Margin="3,1,13,4">
+            <DockPanel>
+              <Control DockPanel.Dock="Left" Style="{DynamicResource Glyph}" Tag="&#xE756;" Margin="0,0,10,0" Foreground="{DynamicResource Brush.Accent}" />
+              <TextBlock Style="{DynamicResource Heading}" Text="마지막 작업이 끝날 때까지 유지" />
+            </DockPanel>
+            <ItemsControl ItemsSource="{Binding Jobs}" Focusable="False" Margin="0,4,0,0">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <StackPanel>
+                    <Grid Margin="0,10,0,10">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+                      <TextBlock Grid.Column="1" Text="실행 중" FontSize="12" Margin="10,1,0,0" Foreground="{DynamicResource Brush.Success}" />
+                    </Grid>
+                    <Border Style="{DynamicResource Line}" />
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Text="연결한 작업이 없습니다." FontSize="12" Margin="0,8,0,0" TextWrapping="Wrap" Foreground="{DynamicResource Brush.Muted}"
+                       Visibility="{Binding NoJobs, Converter={StaticResource Show}}" />
+            <Button Style="{DynamicResource Pill}" Tag="primary" Margin="0,14,0,0" Content="작업 연결…" Command="{Binding Send}" CommandParameter="jobs" />
+          </StackPanel>
+        </ScrollViewer>
+
+        <!-- 배터리·발열 보호 -->
+        <ScrollViewer x:Name="ProtectionPage" Grid.Row="1" Margin="0,0,-13,0" Focusable="False" HorizontalScrollBarVisibility="Disabled"
+                      VerticalScrollBarVisibility="Auto" Visibility="{Binding IsProtection, Converter={StaticResource Show}}">
+          <StackPanel Margin="3,1,13,4">
+            <DockPanel>
+              <Control DockPanel.Dock="Left" Style="{DynamicResource Glyph}" Tag="&#xEA18;" Margin="0,0,10,0" Foreground="{DynamicResource Brush.Accent}" />
+              <TextBlock Style="{DynamicResource Heading}" Text="현재 보호 조건" />
+            </DockPanel>
+            <TextBlock Text="{Binding ProtectionText}" TextWrapping="Wrap" LineHeight="20" Margin="0,10,0,0" />
+            <Border Style="{DynamicResource Line}" Margin="0,13,0,13" />
+            <DockPanel>
+              <Control DockPanel.Dock="Left" Style="{DynamicResource Glyph}" Tag="&#xE857;" Margin="0,0,10,0" Foreground="{DynamicResource Brush.Accent}" />
+              <TextBlock Style="{DynamicResource Heading}" Text="배터리 사용 예상" />
+            </DockPanel>
+            <TextBlock Style="{DynamicResource Caption}" Text="{Binding EstimateText}" Margin="0,10,0,0" />
+            <TextBlock Style="{DynamicResource Caption}" Text="사용량과 발열 상태에 따라 예상 시간이 달라집니다." Margin="0,6,0,10" />
+            <Button Style="{DynamicResource NavRow}" Margin="-3,0,0,0" Tag="&#xE713;" Content="보호 및 알림 설정" Command="{Binding Send}" CommandParameter="settings" />
+          </StackPanel>
+        </ScrollViewer>
+
+        <!-- 바닥: 기록(하위 화면에서는 돌아가기), 설정 -->
+        <StackPanel Grid.Row="2" Margin="0,5,0,0">
+          <Border Style="{DynamicResource Line}" />
+          <Grid Margin="0,4,0,0">
+            <Button x:Name="Footer" Style="{DynamicResource Row}" HorizontalAlignment="Left" MinHeight="34" Padding="6,2,8,2" Command="{Binding Go}"
+                    CommandParameter="{Binding FooterPage}" AutomationProperties.Name="{Binding FooterText}">
+              <StackPanel Orientation="Horizontal">
+                <Control Style="{DynamicResource Glyph}" Tag="{Binding FooterGlyph}" FontSize="14" Margin="0,0,8,0" />
+                <TextBlock Text="{Binding FooterText}" FontWeight="Medium" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button x:Name="Settings" Style="{DynamicResource Row}" HorizontalAlignment="Right" MinHeight="34" Padding="6,2,8,2" Command="{Binding Send}"
+                    CommandParameter="settings" AutomationProperties.Name="설정">
+              <StackPanel Orientation="Horizontal">
+                <Control Style="{DynamicResource Glyph}" Tag="&#xE713;" FontSize="14" Margin="0,0,8,0" />
+                <TextBlock Text="설정" FontWeight="Medium" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </Grid>
+        </StackPanel>
+      </Grid>
+    </Border>
+  </AdornerDecorator>
+</Grid>
