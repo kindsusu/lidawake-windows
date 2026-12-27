@@ -117,12 +117,16 @@ namespace LidAwake.WindowsTests
         public void 다운로드_폴더를_잠깐_읽지_못해도_끝난_것으로_보지_않는다() => Sta.Run(() =>
         {
             bool? answer = true;
+            var scans = 0;
             var log = new List<string>();
-            var detector = new Detector(Dispatcher.CurrentDispatcher, OnlyDownloads(), hits => log.Add(string.Join(",", hits)), _ => { }, () => answer);
+            var detector = new Detector(Dispatcher.CurrentDispatcher, OnlyDownloads(), hits => log.Add(string.Join(",", hits)), _ => { },
+                () => { System.Threading.Interlocked.Increment(ref scans); return answer; });
             foreach (var (next, expected) in new (bool?, string)[] { (true, "다운로드"), (null, "다운로드"), (false, "") })
             {
-                answer = next; log.Clear(); detector.Request();
-                Assert.True(Sta.Wait(() => log.Count > 0 && log.Last() == expected), $"{next}: {string.Join("/", log)}");
+                answer = next; log.Clear();
+                // 앱처럼 되풀이해 묻는다. 두 번째 확인이 시작됐다면 바뀐 답을 읽은 첫 번째 확인은 처리가 끝난 것이다.
+                var until = scans + 2;
+                Assert.True(Sta.Wait(() => { detector.Request(); return scans >= until && log.Count > 0 && log.Last() == expected; }), $"{next}: {string.Join("/", log)}");
                 if (next == null) Assert.All(log, hits => Assert.Equal("다운로드", hits));
             }
         });
