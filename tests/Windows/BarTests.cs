@@ -19,9 +19,6 @@ namespace LidAwake.WindowsTests
     {
         [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr window, int message, IntPtr w, IntPtr l);
         [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
-        [DllImport("user32.dll")] private static extern IntPtr GetThreadDpiAwarenessContext();
-        [DllImport("user32.dll")] private static extern int GetAwarenessFromDpiAwarenessContext(IntPtr context);
-        [DllImport("user32.dll")] private static extern uint GetDpiForSystem();
 
         private static readonly (AwakeIcon Icon, string Text, string Detail)[] Looks =
         {
@@ -40,6 +37,19 @@ namespace LidAwake.WindowsTests
             for (var window = BarNative.GetWindow(on.Handle, BarNative.FirstChild); window != IntPtr.Zero; window = BarNative.GetWindow(window, BarNative.Next))
                 if (BarNative.ProcessOf(window) == BarNative.ProcessOf(IntPtr.Zero) && BarNative.IsWindowVisible(window)) return window;
             return IntPtr.Zero;
+        }
+
+        /// <summary>다른 프로그램이 작업 표시줄에 붙인 막대. 앱은 이 자리를 피하므로 시험도 피해서 옮긴다.</summary>
+        private static List<int[]> OtherBars(Taskbar on)
+        {
+            var found = new List<int[]>();
+            for (var window = BarNative.GetWindow(on.Handle, BarNative.FirstChild); window != IntPtr.Zero; window = BarNative.GetWindow(window, BarNative.Next))
+            {
+                var process = BarNative.ProcessOf(window);
+                if (process != BarNative.ProcessOf(on.Handle) && process != BarNative.ProcessOf(IntPtr.Zero) && BarNative.IsWindowVisible(window)
+                    && BarNative.GetWindowRect(window, out var area) && area.Width > 0) found.Add(new[] { area.Left, area.Right });
+            }
+            return found;
         }
 
         [Fact]
@@ -109,9 +119,15 @@ namespace LidAwake.WindowsTests
                 Assert.True(area.Right <= end, "시계 자리를 덮음");
                 var icons = Task.Run(() => TaskbarItems.Read(taskbar)).Result.Icons.Select(i => new[] { i.Key + taskbar.Area.Left, i.Value + taskbar.Area.Left }).ToList();
                 Assert.NotEmpty(icons);     // 적어도 시작 단추는 있다
-                bool Free(int left) => left > taskbar.Area.Left + 8 && left + area.Width + 16 < end && icons.All(i => left + area.Width + 8 <= i[0] || left >= i[1] + 8);
                 Assert.True(icons.All(i => area.Right <= i[0] || area.Left >= i[1]), "앱 아이콘을 덮음");
-                var step = new[] { -120, 120, -40, 40, 20, -20 }.First(d => Free(area.Left + d));
+                var bars = OtherBars(taskbar);
+                Assert.True(bars.All(i => area.Right <= i[0] || area.Left >= i[1]), "다른 프로그램의 막대를 덮음");
+                var gap = (int)Math.Ceiling(BarNative.GetDpiForWindow(taskbar.Handle) / 96.0 * 4) + 2;     // 앱이 옆과 띄우는 간격 + 반올림 여유
+                bool Free(int left) => left > taskbar.Area.Left + gap && left + area.Width + 2 * gap < end && icons.Concat(bars).All(i => left + area.Width + gap <= i[0] || left >= i[1] + gap);
+                var places = Enumerable.Range(2, taskbar.Area.Width / 10).SelectMany(n => new[] { -10 * n, 10 * n }).Where(d => Free(area.Left + d)).ToList();
+                var taken = $"막대 {area.Left}~{area.Right}, 시계 {end}, 아이콘 {string.Join(" ", icons.Select(i => i[0] + "~" + i[1]))}, 다른 막대 {string.Join(" ", bars.Select(i => i[0] + "~" + i[1]))}";
+                Assert.True(places.Count > 0, "이 PC의 작업 표시줄에는 옮겨 볼 빈 자리가 없음: " + taken);
+                var step = places[0];
 
                 var middle = (area.Top + area.Bottom) / 2;
                 Assert.True(SetCursorPos(area.Left + 20, middle));
@@ -126,22 +142,9 @@ namespace LidAwake.WindowsTests
                 SetCursorPos(area.Left + 20 + step, middle);
                 PostMessage(window, 0x200, new IntPtr(1), IntPtr.Zero);
                 Sta.Wait(() => false, 1);
-                BarNative.GetCursorPos(out var dropped);
                 PostMessage(window, 0x202, IntPtr.Zero, IntPtr.Zero);
                 Assert.True(Sta.Wait(() => moves.Count == 1, 5)); Assert.Equal(taskbar.Screen, moves[0].Key); Assert.Single(clicks);
-                Assert.True(Sta.Wait(() => BarNative.GetWindowRect(Bar(taskbar), out var now) && Math.Abs(now.Left - (area.Left + step)) <= 1, 5), "놓은 자리로 옮기지 않음: " + Numbers());
-                string Numbers()
-                {
-                    BarNative.GetWindowRect(Bar(taskbar), out var now);
-                    var others = new List<string>();
-                    for (var w = BarNative.GetWindow(taskbar.Handle, BarNative.FirstChild); w != IntPtr.Zero; w = BarNative.GetWindow(w, BarNative.Next))
-                        if (BarNative.IsWindowVisible(w) && BarNative.GetWindowRect(w, out var r))
-                            others.Add((BarNative.ProcessOf(w) == BarNative.ProcessOf(taskbar.Handle) ? "탐색기 " : BarNative.ProcessOf(w) == BarNative.ProcessOf(IntPtr.Zero) ? "막대 " : "다른 앱 ") + r.Left + "~" + r.Right);
-                    var read = Task.Run(() => TaskbarItems.Read(taskbar)).Result;
-                    return $"처음 {area.Left}~{area.Right}, 옮길 거리 {step}, 놓은 커서 {dropped.X}(바란 값 {area.Left + 20 + step}), 저장한 자리 {moves[0].Value}, 지금 {now.Left}~{now.Right}, "
-                        + $"작업 표시줄 {taskbar.Area.Left}~{taskbar.Area.Right} 높이 {taskbar.Area.Height}, 시계 {end}, 배율 {BarNative.GetDpiForWindow(taskbar.Handle)}, 시스템 배율 {GetDpiForSystem()}, 인식 {GetAwarenessFromDpiAwarenessContext(GetThreadDpiAwarenessContext())}, "
-                        + $"아이콘 {string.Join(" ", icons.Select(i => i[0] + "~" + i[1]))}, 다시 읽은 아이콘 {string.Join(" ", read.Icons.Select(i => i.Key + "~" + i.Value))} 알림 {read.Tray}, 창 {string.Join(", ", others)}";
-                }
+                Assert.True(Sta.Wait(() => BarNative.GetWindowRect(Bar(taskbar), out var now) && Math.Abs(now.Left - (area.Left + step)) <= 1, 5), $"놓은 자리({step}만큼 옆)로 옮기지 않음: {taken}, 저장한 자리 {moves[0].Value}");
                 bar.Set(Look(1), true, moves[0].Key, moves[0].Value);
 
                 // 탐색기가 다시 시작하면 막대 창도 함께 없어진다.
