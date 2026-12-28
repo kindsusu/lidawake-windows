@@ -23,9 +23,13 @@ jobs:
       - run: dotnet test tests/Core/LidAwake.CoreTests.csproj -c Release
 
   build:
-    name: 빌드와 실제 Windows 시험
+    name: 빌드와 실제 Windows 시험 (배율 ${{ matrix.scale }}%)
     runs-on: windows-2025
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        scale: [100, 150]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
@@ -48,11 +52,23 @@ jobs:
           } catch { "발열 카운터 설명을 읽지 못함: $_" }
           exit 0
 
-      - name: 시험, 빌드, 묶기
+      # 노트북은 대부분 125~200% 배율이라 150%에서도 같은 시험을 한다.
+      - name: 화면 배율 바꾸기
+        if: matrix.scale != 100
         shell: pwsh
-        run: ./build.ps1 -SkipCore
+        run: ./tools/scale.ps1 -Percent ${{ matrix.scale }}
+
+      - name: Windows 기능 시험
+        run: dotnet test tests/Windows/LidAwake.WindowsTests.csproj -c Release --logger trx --logger "console;verbosity=detailed" --results-directory TestResults
+
+      # 앞의 시험이 실패해도 계속해서 한 번에 결과를 모은다.
+      - name: 빌드, 묶기
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: ./build.ps1 -SkipTests
 
       - name: 실제 exe로 덮개 설정 변경과 복구 확인
+        if: ${{ !cancelled() }}
         shell: pwsh
         run: ./tools/smoke.ps1
 
@@ -60,7 +76,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: LidAwake-windows
+          name: LidAwake-windows${{ matrix.scale != 100 && '-150' || '' }}
           path: |
             dist/*.zip
             dist/*.sha256
@@ -71,6 +87,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: test-results
+          name: test-results-${{ matrix.scale }}
           path: TestResults
           if-no-files-found: warn

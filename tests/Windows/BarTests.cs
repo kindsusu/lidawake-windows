@@ -19,6 +19,9 @@ namespace LidAwake.WindowsTests
     {
         [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr window, int message, IntPtr w, IntPtr l);
         [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
+        [DllImport("user32.dll")] private static extern IntPtr GetThreadDpiAwarenessContext();
+        [DllImport("user32.dll")] private static extern int GetAwarenessFromDpiAwarenessContext(IntPtr context);
+        [DllImport("user32.dll")] private static extern uint GetDpiForSystem();
 
         private static readonly (AwakeIcon Icon, string Text, string Detail)[] Looks =
         {
@@ -123,9 +126,22 @@ namespace LidAwake.WindowsTests
                 SetCursorPos(area.Left + 20 + step, middle);
                 PostMessage(window, 0x200, new IntPtr(1), IntPtr.Zero);
                 Sta.Wait(() => false, 1);
+                BarNative.GetCursorPos(out var dropped);
                 PostMessage(window, 0x202, IntPtr.Zero, IntPtr.Zero);
                 Assert.True(Sta.Wait(() => moves.Count == 1, 5)); Assert.Equal(taskbar.Screen, moves[0].Key); Assert.Single(clicks);
-                Assert.True(Sta.Wait(() => BarNative.GetWindowRect(Bar(taskbar), out var now) && Math.Abs(now.Left - (area.Left + step)) <= 1, 5), "놓은 자리로 옮기지 않음");
+                Assert.True(Sta.Wait(() => BarNative.GetWindowRect(Bar(taskbar), out var now) && Math.Abs(now.Left - (area.Left + step)) <= 1, 5), "놓은 자리로 옮기지 않음: " + Numbers());
+                string Numbers()
+                {
+                    BarNative.GetWindowRect(Bar(taskbar), out var now);
+                    var others = new List<string>();
+                    for (var w = BarNative.GetWindow(taskbar.Handle, BarNative.FirstChild); w != IntPtr.Zero; w = BarNative.GetWindow(w, BarNative.Next))
+                        if (BarNative.IsWindowVisible(w) && BarNative.GetWindowRect(w, out var r))
+                            others.Add((BarNative.ProcessOf(w) == BarNative.ProcessOf(taskbar.Handle) ? "탐색기 " : BarNative.ProcessOf(w) == BarNative.ProcessOf(IntPtr.Zero) ? "막대 " : "다른 앱 ") + r.Left + "~" + r.Right);
+                    var read = Task.Run(() => TaskbarItems.Read(taskbar)).Result;
+                    return $"처음 {area.Left}~{area.Right}, 옮길 거리 {step}, 놓은 커서 {dropped.X}(바란 값 {area.Left + 20 + step}), 저장한 자리 {moves[0].Value}, 지금 {now.Left}~{now.Right}, "
+                        + $"작업 표시줄 {taskbar.Area.Left}~{taskbar.Area.Right} 높이 {taskbar.Area.Height}, 시계 {end}, 배율 {BarNative.GetDpiForWindow(taskbar.Handle)}, 시스템 배율 {GetDpiForSystem()}, 인식 {GetAwarenessFromDpiAwarenessContext(GetThreadDpiAwarenessContext())}, "
+                        + $"아이콘 {string.Join(" ", icons.Select(i => i[0] + "~" + i[1]))}, 다시 읽은 아이콘 {string.Join(" ", read.Icons.Select(i => i.Key + "~" + i.Value))} 알림 {read.Tray}, 창 {string.Join(", ", others)}";
+                }
                 bar.Set(Look(1), true, moves[0].Key, moves[0].Value);
 
                 // 탐색기가 다시 시작하면 막대 창도 함께 없어진다.
