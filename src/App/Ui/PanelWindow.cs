@@ -42,7 +42,7 @@ namespace LidAwake.Ui
         private const double FullWidth = 384, FullHeight = 564;
         /// <summary>작업 표시줄이 자동으로 숨는 화면에서 비워 두는 높이</summary>
         private const double HiddenTaskbar = 48;
-        /// <summary>알림 영역 아이콘을 누르면 패널이 먼저 초점을 잃고 닫힌다. 이 시간 안의 Toggle은 같은 누름으로 본다.</summary>
+        /// <summary>막대나 알림 영역 아이콘을 누르면 패널이 먼저 초점을 잃고 닫힌다. 누르기 직전 이 시간 안에 닫힌 것까지 같은 누름으로 본다.</summary>
         private const int SameClick = 250;
 
         private readonly PanelModel model;
@@ -95,14 +95,15 @@ namespace LidAwake.Ui
         /// <summary>내용만 바꾼다. 보고 있던 화면과 초점은 그대로 둔다.</summary>
         public void Update(PanelData data) => model.Set(data);
 
+        /// <param name="pressedAt">마우스를 누른 때(Environment.TickCount와 같은 시계). 뗀 때와 비교하면 길게 누르거나 PC가 느릴 때 닫힌 패널이 다시 열린다.</param>
         /// <param name="from">누른 막대의 화면 자리. null이면 주 모니터의 알림 영역 옆에 연다.</param>
-        public void Toggle(UiNative.Rect? from = null)
+        public void Toggle(int pressedAt, UiNative.Rect? from = null)
         {
             if (Dialogs.Front()) return;
             if (open) { Dismiss(); return; }
             var lost = lostFocusAt;
             lostFocusAt = null;
-            if (lost != null && unchecked(Environment.TickCount - lost.Value) < SameClick) return;
+            if (lost != null && unchecked(lost.Value - pressedAt) > -SameClick) return;
             Open(from);
         }
 

@@ -49,10 +49,10 @@ public static int[] Bar(int process) {
 [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(long point);
 // 그 자리를 누르면 받을 프로그램
 public static int OwnerAt(int x, int y) { int owner; GetWindowThreadProcessId(WindowFromPoint(((long)y << 32) | (uint)x), out owner); return owner; }
-// 진짜 마우스 입력. dx가 0이면 누르기, 아니면 그만큼 끌기
-public static void Mouse(int x, int y, int dx) {
+// 진짜 마우스 입력. dx가 0이면 누르기, 아니면 그만큼 끌기. hold는 누르고 있는 시간(1000분의 1초)
+public static void Mouse(int x, int y, int dx, int hold) {
     SetCursorPos(x, y); System.Threading.Thread.Sleep(200);
-    mouse_event(2, 0, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(80);
+    mouse_event(2, 0, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(hold);
     for (int i = 1; dx != 0 && i <= 10; i++) { SetCursorPos(x + dx * i / 10, y); System.Threading.Thread.Sleep(40); }
     mouse_event(4, 0, 0, 0, IntPtr.Zero);
 }
@@ -142,16 +142,20 @@ try {
     $middle = [int](($bar[1] + $bar[3]) / 2)
     Assert-That '막대 자리의 마우스는 막대가 받음' ([Smoke.Native]::OwnerAt($bar[0] + 40, $middle) -eq $app.Id)
     $open = Test-Panel
-    [Smoke.Native]::Mouse($bar[0] + 40, $middle, 0)
+    [Smoke.Native]::Mouse($bar[0] + 40, $middle, 0, 80)
     Wait-For '막대를 누르면 패널이 열리거나 닫힘' { (Test-Panel) -ne $open } 10
     Start-Sleep 1
-    [Smoke.Native]::Mouse($bar[0] + 40, $middle, 0)
+    [Smoke.Native]::Mouse($bar[0] + 40, $middle, 0, 80)
     Wait-For '한 번 더 누르면 반대로 됨' { (Test-Panel) -eq $open } 10
-    if (-not (Test-Panel)) { Start-Sleep 1; [Smoke.Native]::Mouse($bar[0] + 40, $middle, 0); Wait-For '패널 열림' { Test-Panel } 10 }
+    if (-not (Test-Panel)) { Start-Sleep 1; [Smoke.Native]::Mouse($bar[0] + 40, $middle, 0, 80); Wait-For '패널 열림' { Test-Panel } 10 }
     Start-Sleep 1
     Save-Screen 'desktop-bar'
+    # 누르는 순간 패널이 초점을 잃고 닫힌다. 늦게 떼도 같은 클릭이 다시 열면 안 된다.
+    [Smoke.Native]::Mouse($bar[0] + 40, $middle, 0, 800)
+    Start-Sleep 1
+    Assert-That '길게 누르면 닫힌 채로 있음' (-not (Test-Panel))
     $step = if ($bar[0] -lt 200) { 60 } else { -60 }
-    [Smoke.Native]::Mouse($bar[0] + 40, $middle, $step)
+    [Smoke.Native]::Mouse($bar[0] + 40, $middle, $step, 80)
     Wait-For '끌면 자리가 바뀜' { $now = Get-Bar; $now.Count -eq 4 -and $now[0] -ne $bar[0] } 10
     $moved = Get-Bar
     Wait-For '옮긴 자리를 저장함' { (Read-Data 'settings.json') -match '"BarX":\d+' } 10

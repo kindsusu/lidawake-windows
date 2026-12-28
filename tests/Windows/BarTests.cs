@@ -104,7 +104,7 @@ namespace LidAwake.WindowsTests
             var menus = 0;
             using (var bar = new TaskbarBar(Dispatcher.CurrentDispatcher))
             {
-                bar.Clicked += clicks.Add;
+                bar.Clicked += (from, _) => clicks.Add(from);
                 bar.MenuRequested += () => menus++;
                 bar.Moved += (screen, x) => moves.Add(new KeyValuePair<string, int>(screen, x));
 

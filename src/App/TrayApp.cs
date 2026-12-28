@@ -45,14 +45,16 @@ namespace LidAwake
             detector = new Detector(ui, settings, hits => { if (Ready) engine.ApplyAuto(hits); }, value => { if (Ready) engine.FeedHeat(value); });
             panel = new PanelWindow(Handle);
             bar = new TaskbarBar(ui);
-            bar.Clicked += from => { if (Ready) { engine.Refresh(); panel.Toggle(from); } };
+            bar.Clicked += (from, pressedAt) => { if (Ready) { engine.Refresh(); panel.Toggle(pressedAt, from); } };
             bar.MenuRequested += () => { if (Ready) Menus.Show(BuildMenu(), Handle, null); };
             bar.Moved += (screen, x) => { settings.BarScreen = screen; settings.BarX = x; Save(); Show(); };
             tray = new Forms.NotifyIcon();
+            var trayPressedAt = 0;
+            tray.MouseDown += (_, __) => trayPressedAt = Environment.TickCount;
             tray.MouseUp += (_, e) =>
             {
                 if (!Ready) return;
-                if (e.Button == Forms.MouseButtons.Left) { engine.Refresh(); panel.Toggle(); }
+                if (e.Button == Forms.MouseButtons.Left) { engine.Refresh(); panel.Toggle(trayPressedAt); }
                 else if (e.Button == Forms.MouseButtons.Right) Menus.Show(BuildMenu(), Handle, null);
             };
 

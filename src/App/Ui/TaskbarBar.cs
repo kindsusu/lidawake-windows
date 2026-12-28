@@ -57,14 +57,15 @@ namespace LidAwake.Ui
         private Surface? bar, ghost;
         private Spot? spot;
         private UiNative.Point grab, origin;
+        private int pressedAt;
         private TaskbarItems? items;
         private IntPtr itemsOf;
         private bool reading;
         private int readAgain, sinceRead;
         private long openWindows;
 
-        /// <summary>눌렀다. 막대의 화면 자리(픽셀)를 함께 보낸다.</summary>
-        public event Action<UiNative.Rect>? Clicked;
+        /// <summary>눌렀다 뗐다. 막대의 화면 자리(픽셀)와 누른 때(Environment.TickCount와 같은 시계)를 함께 보낸다.</summary>
+        public event Action<UiNative.Rect, int>? Clicked;
         public event Action? MenuRequested;
         /// <summary>끌어 옮겼다. 화면 이름과 작업 표시줄 왼쪽 끝에서의 거리(100% 배율 기준)</summary>
         public event Action<string, int>? Moved;
@@ -244,6 +245,7 @@ namespace LidAwake.Ui
             if (bar == null || !BarNative.GetCursorPos(out origin) || !BarNative.GetWindowRect(bar.Handle, out var area)) return;
             grab = new UiNative.Point { X = origin.X - area.Left, Y = origin.Y - area.Top };
             pressed = true; dragging = false;
+            pressedAt = BarNative.GetMessageTime();
             BarNative.SetCapture(bar.Handle);
         }
 
@@ -268,7 +270,8 @@ namespace LidAwake.Ui
             var known = BarNative.GetCursorPos(out var at);
             if (moved && known) Drop(at);
             StopDrag();
-            if (!moved && bar != null && BarNative.GetWindowRect(bar.Handle, out var area)) ui.BeginInvoke(new Action(() => Clicked?.Invoke(area)));
+            var when = pressedAt;
+            if (!moved && bar != null && BarNative.GetWindowRect(bar.Handle, out var area)) ui.BeginInvoke(new Action(() => Clicked?.Invoke(area, when)));
         }
 
         private void StartDrag()
@@ -419,6 +422,8 @@ namespace LidAwake.Ui
         [DllImport("user32.dll")] public static extern IntPtr GetCapture();
         [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static extern bool ReleaseCapture();
         [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int key);
+        /// <summary>처리 중인 메시지가 생긴 때. 막대 스레드가 늦게 받아도 실제로 누른 때를 알려 준다.</summary>
+        [DllImport("user32.dll")] public static extern int GetMessageTime();
         private delegate bool EachWindow(IntPtr window, IntPtr data);
         [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool EnumWindows(EachWindow each, IntPtr data);
         [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
