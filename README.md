@@ -6,7 +6,7 @@
 긴 다운로드, AI 코딩 도구 작업, 빌드를 돌리는 동안 씁니다. 맥판 [lidawake-mac](https://github.com/kindsusu/lidawake-mac) 1.2.0을 기준으로 다시 만들었습니다.
 관리자 권한과 비밀번호 창이 필요 없고, 따로 설치할 것 없이 실행 파일 하나로 끝납니다.
 
-> **0.9.0은 시험판입니다.** 실제 노트북에서 덮개를 닫아 보는 확인이 아직 끝나지 않았습니다. 중요한 작업을 맡기기 전에 [실기 확인 목록](docs/실기확인.md)을 먼저 해 보세요.
+> **0.9.0은 시험판입니다.** Windows 11 노트북 한 대(모던 스탠바이, 화면 배율 150%)에서 덮개를 닫고 충전기로 16분, 배터리로 19분 동안 작업과 인터넷이 끊기지 않는 것까지 확인했습니다. 더 긴 시간, 다른 노트북, 외부 모니터, 재부팅 뒤 복구, 발열 보호, 휴대폰 알림은 아직 확인하지 않았습니다. 중요한 작업을 맡기기 전에 [실기 확인 목록](docs/실기확인.md)을 먼저 해 보세요.
 
 > English summary: a tiny Windows 10/11 taskbar app that keeps a laptop running with the lid closed by temporarily
 > setting the active power plan's lid action to "Do nothing" and restoring it afterwards. Timers, battery/heat cut-offs,
@@ -33,7 +33,7 @@
 
 Windows 10(22H2) 이상, Windows 11. 필요한 .NET Framework 4.8은 Windows에 들어 있습니다.
 
-1. `LidAwake-<버전>-windows.zip`을 받습니다. (배포 위치: 이 저장소의 [Releases](../../releases), 아직 없으면 [Actions](../../actions)에서 초록색 실행을 열어 맨 아래 `LidAwake-windows`. GitHub 로그인이 필요합니다)
+1. `LidAwake-<버전>-windows.zip`을 받습니다. (배포 위치: 이 저장소의 [Releases](../../releases))
 2. zip을 **우클릭 → 압축 풀기**로 풉니다. zip 안에서 바로 실행하지 마세요.
 3. `LidAwake.exe`를 옮기지 않을 폴더(예: `문서\LidAwake`)에 두고 두 번 눌러 엽니다.
 
