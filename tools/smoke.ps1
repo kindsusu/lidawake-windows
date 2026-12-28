@@ -8,6 +8,7 @@ New-Item $Screens -ItemType Directory -Force | Out-Null
 $Screens = (Resolve-Path $Screens).Path
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 Add-Type -Namespace Smoke -Name Native -MemberDefinition @'
+[DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string className, string title);
 [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, int message, IntPtr w, IntPtr l);
 delegate bool EachWindow(IntPtr window, IntPtr data);
@@ -56,6 +57,8 @@ public static void Mouse(int x, int y, int dx) {
     mouse_event(4, 0, 0, 0, IntPtr.Zero);
 }
 '@
+# PowerShell은 화면 배율을 모른다. 앱처럼 실제 픽셀로 자리를 재고, 화면도 잘리지 않게 저장한다.
+[Smoke.Native]::SetThreadDpiAwarenessContext([IntPtr](-4)) | Out-Null
 
 $runOnce = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce'
 $data = Join-Path ([IO.Path]::GetTempPath()) "LidAwake-smoke-$([guid]::NewGuid().ToString('N'))"
