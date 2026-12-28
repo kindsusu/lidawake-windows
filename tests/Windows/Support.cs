@@ -2,7 +2,9 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Threading;
 using Xunit;
@@ -10,8 +12,31 @@ using Xunit;
 // 전원 설정과 레지스트리는 PC에 하나뿐이라 차례대로 돌린다.
 [assembly: CollectionBehavior(DisableTestParallelization = true)]
 
+namespace System.Runtime.CompilerServices
+{
+    /// <summary>.NET Framework에는 없어서 컴파일러가 찾을 이름만 만들어 둔다.</summary>
+    [AttributeUsage(AttributeTargets.Method)]
+    internal sealed class ModuleInitializerAttribute : Attribute { }
+}
+
 namespace LidAwake.WindowsTests
 {
+    /// <summary>
+    /// 앱은 app.manifest 덕분에 처음부터 모니터 배율을 안다. 시험 프로그램은 WPF를 쓰거나 작업 표시줄에 창을 붙이는 순간에야 알게 되므로,
+    /// 그냥 두면 어떤 시험이 먼저 도느냐에 따라 픽셀 자리가 달라진다. 첫 시험보다 먼저 앱과 똑같이 맞춘다.
+    /// </summary>
+    internal static class PixelScale
+    {
+        [DllImport("user32.dll")] private static extern bool SetProcessDpiAwarenessContext(IntPtr context);
+        [DllImport("user32.dll")] private static extern IntPtr GetThreadDpiAwarenessContext();
+        [DllImport("user32.dll")] private static extern bool AreDpiAwarenessContextsEqual(IntPtr a, IntPtr b);
+        private static readonly IntPtr PerMonitorV2 = new IntPtr(-4);
+
+        [ModuleInitializer] internal static void Match() => SetProcessDpiAwarenessContext(PerMonitorV2);
+
+        public static bool SameAsApp => AreDpiAwarenessContextsEqual(GetThreadDpiAwarenessContext(), PerMonitorV2);
+    }
+
     internal static class Sta
     {
         /// <summary>WPF와 클립보드는 STA 스레드에서만 쓸 수 있다.</summary>

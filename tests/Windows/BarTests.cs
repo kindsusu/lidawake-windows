@@ -98,6 +98,7 @@ namespace LidAwake.WindowsTests
         [Fact]
         public void 진짜_작업_표시줄에_붙고_누르고_끌고_사라지면_다시_붙는다() => Sta.Run(() =>
         {
+            Assert.True(PixelScale.SameAsApp, "시험 프로그램이 앱처럼 모니터 배율을 알지 못함");
             var taskbar = Taskbar.All().First(t => t.Primary);
             var clicks = new List<UiNative.Rect>();
             var moves = new List<KeyValuePair<string, int>>();
