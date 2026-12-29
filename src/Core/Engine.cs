@@ -609,6 +609,7 @@ namespace LidAwake.Core
                 var minutes = Math.Max(0, (int)Math.Ceiling((endsAt.Value - now).TotalMinutes));
                 d.TimeLeft = UsageLog.Duration(minutes);
                 if (settings.ShowTime) d.TrayTime = minutes < 100 ? minutes.ToString(CultureInfo.InvariantCulture) : $"{(minutes + 59) / 60}h";
+                if (settings.ShowTime) d.BarTime = $"{minutes / 60}:{minutes % 60:00}";
                 var end = endsAt.Value.ToLocalTime();
                 d.EndLabel = (end.Date == now.ToLocalTime().Date ? $"{end:HH:mm}" : $"{end.Month}월 {end.Day}일 {end:HH:mm}")
                     + " 종료 예정" + (minutes <= 10 ? " · 곧 종료됩니다" : "");
@@ -633,7 +634,7 @@ namespace LidAwake.Core
             if (WantsLidNow && power.ModernStandby && battery?.OnAC == false)
             {
                 d.Caution = "배터리로 쓰는 동안에는 Windows가 작업을 멈출 수 있습니다. 중요한 작업은 충전기를 연결하세요.";
-                // 막대에는 이 안내가 보이지 않으므로 '닫아도 유지'라고 단정하지 않는다.
+                // 막대에는 이 안내가 보이지 않으므로 '닫아도 유지'라고 단정하지 않고 그림도 세모로 바꾼다.
                 if (d.BarDetail == closed) { d.BarDetail = "닫으면 멈출 수도"; d.BarWarning = true; }
             }
             return d;

@@ -43,18 +43,19 @@ namespace LidAwake.Ui
         private const double ClockRoom = 100;
         private const double Margin = 8;
         private const int DragStart = 4;
+        private static readonly TimeSpan TipDelay = TimeSpan.FromSeconds(0.5), TipStay = TimeSpan.FromSeconds(8);
 
         private readonly Dispatcher ui;
         private readonly Thread thread;
         private Dispatcher loop = null!;
 
         // 여기부터는 막대 스레드에서만 쓴다.
-        private DispatcherTimer watch = null!, escape = null!;
+        private DispatcherTimer watch = null!, escape = null!, tipTimer = null!;
         private BarLook? look, drawn;
         private bool shown, hover, pressed, dragging, closed, reported;
         private string screen = "";
         private int? wanted;
-        private Surface? bar, ghost;
+        private Surface? bar, ghost, tip;
         private Spot? spot;
         private UiNative.Point grab, origin;
         private int pressedAt;
@@ -84,6 +85,8 @@ namespace LidAwake.Ui
                     watch = new DispatcherTimer(TimeSpan.FromSeconds(3), DispatcherPriority.Background, (_, __) => Watch(), loop);
                     escape = new DispatcherTimer(DispatcherPriority.Input, loop) { Interval = TimeSpan.FromMilliseconds(50) };
                     escape.Tick += (_, __) => { if ((BarNative.GetAsyncKeyState(0x1B) & 0x8001) != 0) StopDrag(); };
+                    tipTimer = new DispatcherTimer(DispatcherPriority.Input, loop);
+                    tipTimer.Tick += (_, __) => { if (tip == null) ShowTip(); else HideTip(); };
                     ready.Set();
                     Dispatcher.Run();
                 }) { IsBackground = true, Name = "작업 표시줄 막대" };
@@ -173,7 +176,7 @@ namespace LidAwake.Ui
             else if (spot == null || !spot.SameSize(next) || spot.X != next.X || spot.Y != next.Y) bar!.Place(next);
             var redraw = fresh || !next.SameSize(spot) || !look!.Equals(drawn);
             spot = next;
-            if (redraw) Draw();
+            if (redraw) { Draw(); if (tip != null) ShowTip(); }
             if (fresh) bar!.Show();
         }
 
@@ -193,7 +196,7 @@ namespace LidAwake.Ui
 
             var scale = Math.Max(1, BarNative.GetDpiForWindow(chosen.Handle) / 96.0);
             int Pixels(double length) => (int)Math.Round(length * scale);
-            var place = new Spot { Taskbar = chosen.Handle, Scale = scale, Width = Pixels(BarArt.Width), Height = Math.Min(Pixels(BarArt.Height), chosen.Area.Height) };
+            var place = new Spot { Taskbar = chosen.Handle, Scale = scale, Width = BarArt.Width(look!, scale), Height = Math.Min(Pixels(BarArt.Height), chosen.Area.Height) };
             var tray = BarNative.FindWindowEx(chosen.Handle, IntPtr.Zero, "TrayNotifyWnd", null);
             var right = tray != IntPtr.Zero && BarNative.GetWindowRect(tray, out var trayArea) && trayArea.Width > 0
                 ? trayArea.Left - chosen.Area.Left - Pixels(Margin) : chosen.Area.Width - Pixels(ClockRoom);
@@ -226,6 +229,7 @@ namespace LidAwake.Ui
         private void Remove()
         {
             hover = pressed = false;
+            HideTip();
             bar?.Destroy();
             bar = null; spot = null; drawn = null;
         }
@@ -234,8 +238,33 @@ namespace LidAwake.Ui
         {
             if (bar == null || bar.Handle == IntPtr.Zero || spot == null || look == null) return;
             bar.Paint(BarArt.Draw(look, spot.Width, spot.Height, spot.Scale, hover && !dragging ? BarMode.Hover : BarMode.Rest), alpha);
-            bar.Name("깨어있기: " + look.Text + ", " + look.Detail);
+            bar.Name("깨어있기: " + look.Tip);
             drawn = look;
+        }
+
+        /// <summary>그림만으로는 알기 어려운 상태를 막대 위에 글로 보인다. 화면 밖으로 나가지 않게 한다.</summary>
+        private void ShowTip()
+        {
+            HideTip();
+            if (!hover || pressed || bar == null || spot == null || look == null || !BarNative.GetWindowRect(bar.Handle, out var area)) return;
+            var image = BarArt.DrawTip(look, spot.Scale);
+            var screen = Forms.Screen.FromHandle(bar.Handle).Bounds;
+            var gap = (int)Math.Round(Margin * spot.Scale);
+            var x = Math.Max(screen.Left + gap, Math.Min(screen.Right - gap - image.PixelWidth, (area.Left + area.Right - image.PixelWidth) / 2));
+            var above = area.Top - gap - image.PixelHeight;
+            tip = new Surface(null);
+            tip.Name(look.Tip);
+            tip.Paint(image, 255);
+            tip.Follow(x, above >= screen.Top ? above : area.Bottom + gap);
+            tipTimer.Interval = TipStay;
+            tipTimer.Start();
+        }
+
+        private void HideTip()
+        {
+            tipTimer.Stop();
+            tip?.Destroy();
+            tip = null;
         }
 
         // ---- 마우스 ----
@@ -244,6 +273,7 @@ namespace LidAwake.Ui
         {
             if (bar == null || !BarNative.GetCursorPos(out origin) || !BarNative.GetWindowRect(bar.Handle, out var area)) return;
             grab = new UiNative.Point { X = origin.X - area.Left, Y = origin.Y - area.Top };
+            HideTip();      // 누른 뒤에는 마우스가 나갔다 와야 다시 보인다
             pressed = true; dragging = false;
             pressedAt = BarNative.GetMessageTime();
             BarNative.SetCapture(bar.Handle);
@@ -257,6 +287,7 @@ namespace LidAwake.Ui
                 hover = true;
                 BarNative.WatchLeave(bar.Handle);
                 if (!dragging) Draw();
+                if (!pressed) { tipTimer.Interval = TipDelay; tipTimer.Start(); }
             }
             if (!pressed || !BarNative.GetCursorPos(out var at)) return;
             if (!dragging && Math.Max(Math.Abs(at.X - origin.X), Math.Abs(at.Y - origin.Y)) >= DragStart) StartDrag();
@@ -319,7 +350,7 @@ namespace LidAwake.Ui
         // ---- 창 ----
 
         /// <summary>
-        /// 점마다 투명도를 갖는 창. owner가 있으면 막대, 없으면 끄는 동안 커서를 따라다니는 그림자 막대다.
+        /// 점마다 투명도를 갖는 창. owner가 있으면 막대, 없으면 끄는 동안 커서를 따라다니는 그림자 막대나 말풍선이다.
         /// 순서가 중요하다: 숨긴 투명 창을 만들고 → 자식으로 붙이고 → 그리고 → 보인다. 먼저 보인 창을 붙이면 화면에 나타나지 않는다.
         /// </summary>
         private sealed class Surface : Forms.NativeWindow
@@ -377,7 +408,7 @@ namespace LidAwake.Ui
                     case 0x200: owner.Move(); return;                       // WM_MOUSEMOVE
                     case 0x202: owner.Release(); return;                    // WM_LBUTTONUP
                     case 0x215: if (owner.pressed && m.LParam != Handle) owner.StopDrag(); return;      // WM_CAPTURECHANGED
-                    case 0x2A3: owner.hover = false; if (!owner.dragging) owner.Draw(); return;         // WM_MOUSELEAVE
+                    case 0x2A3: owner.hover = false; owner.HideTip(); if (!owner.dragging) owner.Draw(); return;      // WM_MOUSELEAVE
                     case 0x205: owner.ui.BeginInvoke(new Action(() => owner.MenuRequested?.Invoke())); return;      // WM_RBUTTONUP: 넘기면 작업 표시줄의 메뉴도 뜬다
                 }
                 base.WndProc(ref m);

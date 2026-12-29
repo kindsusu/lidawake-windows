@@ -20,17 +20,23 @@ namespace LidAwake.WindowsTests
         [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr window, int message, IntPtr w, IntPtr l);
         [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
 
-        private static readonly (AwakeIcon Icon, string Text, string Detail)[] Looks =
+        private static readonly (AwakeIcon Icon, string Time, string Text, string Detail)[] Looks =
         {
-            (AwakeIcon.Moon, "꺼짐", "덮개 닫으면 멈춤"), (AwakeIcon.Sunrise, "켜짐", "덮개 닫아도 유지"), (AwakeIcon.Sunrise, "7시간 59분 남음", "덮개 닫아도 유지"),
-            (AwakeIcon.Sun, "45분 남음", "덮개 열어 두세요"), (AwakeIcon.Bag, "이동 모드", "깨어있기 멈춤"), (AwakeIcon.Warning, "45분 남음", "닫으면 멈출 수도"),
-            (AwakeIcon.Warning, "켜짐", "덮개 열어 두세요"), (AwakeIcon.Warning, "설정 복구 필요", "안 잠들 수 있음"), (AwakeIcon.Warning, "확인 필요", "켜지지 않음"),
-            (AwakeIcon.Warning, "꺼짐", "덮개 설정 모름"), (AwakeIcon.Moon, "꺼짐", "닫아도 안 잠듦"), (AwakeIcon.Sun, "켜짐", "잠자기 방지"),
-            (AwakeIcon.Sunrise, "7시간 59분 남음", "덮개 닫아도 유지")
+            (AwakeIcon.Moon, "", "꺼짐", "덮개 닫으면 멈춤"), (AwakeIcon.Sunrise, "", "켜짐", "덮개 닫아도 유지"), (AwakeIcon.Sunrise, "7:59", "7시간 59분 남음", "덮개 닫아도 유지"),
+            (AwakeIcon.Sun, "0:45", "45분 남음", "덮개 열어 두세요"), (AwakeIcon.Bag, "", "이동 모드", "깨어있기 멈춤"), (AwakeIcon.Warning, "0:45", "45분 남음", "닫으면 멈출 수도"),
+            (AwakeIcon.Warning, "", "설정 복구 필요", "안 잠들 수 있음"), (AwakeIcon.Sunrise, "12:59", "12시간 59분 남음", "덮개 닫아도 유지")
         };
 
         private static BarLook Look(int i, bool light = false) => BarLook.On(new PanelData
-            { Icon = Looks[i].Icon, BarText = Looks[i].Text, BarDetail = Looks[i].Detail, BarWarning = Looks[i].Icon == AwakeIcon.Warning }, light);
+            { Icon = Looks[i].Icon, BarTime = Looks[i].Time, BarText = Looks[i].Text, BarDetail = Looks[i].Detail, BarWarning = Looks[i].Icon == AwakeIcon.Warning }, light);
+
+        /// <summary>지금 떠 있는 말풍선. 없으면 0</summary>
+        private static IntPtr Tip(string text)
+        {
+            for (var window = BarNative.FindWindowEx(IntPtr.Zero, IntPtr.Zero, null!, text); window != IntPtr.Zero; window = BarNative.FindWindowEx(IntPtr.Zero, window, null!, text))
+                if (BarNative.ProcessOf(window) == BarNative.ProcessOf(IntPtr.Zero) && BarNative.IsWindowVisible(window)) return window;
+            return IntPtr.Zero;
+        }
 
         private static IntPtr Bar(Taskbar on)
         {
@@ -56,43 +62,40 @@ namespace LidAwake.WindowsTests
         public void 막대를_상태와_배율과_밝기별로_그린다() => Sta.Run(() =>
         {
             var scales = new[] { 1.0, 1.25, 1.5, 2.0 };
-            const int cell = 280, row = 96;
+            const int cell = 170, row = 96, tips = 460;
             var sheet = new DrawingVisual();
             using (var canvas = sheet.RenderOpen())
                 foreach (var light in new[] { false, true })
                     for (var i = 0; i < Looks.Length; i++)
+                    {
+                        var left = light ? scales.Length * cell + tips : 0;
+                        canvas.DrawRectangle(new SolidColorBrush(light ? Color.FromRgb(0xE8, 0xEC, 0xF0) : Color.FromRgb(0x1C, 0x1F, 0x24)), null, new Rect(left, i * row, scales.Length * cell + tips, row));
                         for (var s = 0; s < scales.Length; s++)
                         {
-                            var column = (light ? scales.Length : 0) + s;
-                            canvas.DrawRectangle(new SolidColorBrush(light ? Color.FromRgb(0xE8, 0xEC, 0xF0) : Color.FromRgb(0x1C, 0x1F, 0x24)), null, new Rect(column * cell, i * row, cell, row));
-                            int width = (int)(BarArt.Width * scales[s]), height = (int)(BarArt.Height * scales[s]);
-                            var image = BarArt.Draw(Look(i, light), width, height, scales[s], i == 1 ? BarMode.Hover : i == 2 ? BarMode.Dragged : BarMode.Rest);
+                            var look = Look(i, light);
+                            int width = BarArt.Width(look, scales[s]), height = (int)(BarArt.Height * scales[s]);
+                            // 맥판처럼 그림 칸 하나이고, 남은 시간이 있을 때만 그만큼 넓어진다.
+                            if (look.Time == "") Assert.Equal((int)Math.Ceiling(BarArt.Cell * scales[s]), width);
+                            else Assert.InRange(width, BarArt.Cell * scales[s] + 1, 80 * scales[s]);
+                            var image = BarArt.Draw(look, width, height, scales[s], i == 1 ? BarMode.Hover : i == 2 ? BarMode.Dragged : BarMode.Rest);
                             Assert.Equal(width, image.PixelWidth); Assert.Equal(height, image.PixelHeight);
                             var pixels = new byte[width * height * 4];
                             image.CopyPixels(pixels, width * 4, 0);
                             Assert.True(Enumerable.Range(0, width * height).All(p => pixels[p * 4 + 3] != 0));    // 투명한 점은 눌리지 않는다
-                            canvas.DrawImage(image, new Rect(column * cell + 6, i * row + (row - height) / 2, width, height));
+                            canvas.DrawImage(image, new Rect(left + s * cell + 6, i * row + (row - height) / 2, width, height));
                         }
-            var result = new RenderTargetBitmap(cell * scales.Length * 2, row * Looks.Length, 96, 96, PixelFormats.Pbgra32);
+                        var tip = BarArt.DrawTip(Look(i, light), 1.5);
+                        Assert.InRange(tip.PixelWidth, 1, tips);
+                        canvas.DrawImage(tip, new Rect(left + scales.Length * cell, i * row + 20, tip.PixelWidth, tip.PixelHeight));
+                    }
+            var result = new RenderTargetBitmap((cell * scales.Length + tips) * 2, row * Looks.Length, 96, 96, PixelFormats.Pbgra32);
             result.Render(sheet);
             var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(result));
             using (var file = File.Create(Path.Combine(UiTests.Screens, "bar.png"))) png.Save(file);
 
-            // 낮은 작업 표시줄(한 줄): 덮개를 닫으면 안 되는 상태는 남은 시간 대신 그 말을 보인다.
-            var low = new[] { 1, 3, 5 }.Select(i => BarArt.Draw(Look(i, true), 132, 30, 1, BarMode.Rest)).ToArray();
-            var lows = new DrawingVisual();
-            using (var canvas = lows.RenderOpen())
-                for (var i = 0; i < low.Length; i++) { canvas.DrawRectangle(Brushes.Gainsboro, null, new Rect(i * 140, 0, 140, 30)); canvas.DrawImage(low[i], new Rect(i * 140 + 4, 0, 132, 30)); }
-            var strip = new RenderTargetBitmap(420, 30, 96, 96, PixelFormats.Pbgra32); strip.Render(lows);
-            png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(strip));
-            using (var file = File.Create(Path.Combine(UiTests.Screens, "bar-low.png"))) png.Save(file);
-
-            foreach (var look in Looks)
-            {
-                Assert.InRange(BarArt.Line(look.Text, 12, FontWeights.SemiBold, Colors.White, 1000).Width, 1, BarArt.Room);
-                Assert.InRange(BarArt.Line(look.Detail, 12, FontWeights.SemiBold, Colors.White, 1000).Width, 1, BarArt.Room);
-            }
-            Assert.InRange(BarArt.Line("12시간 59분 남음", 12, FontWeights.SemiBold, Colors.White, BarArt.Room).Width, 1, BarArt.Room + 1);
+            // 분이 바뀌어도 폭이 그대로라 옆 막대가 흔들리지 않는다.
+            foreach (var scale in scales)
+                Assert.Single(new[] { "1:11", "1:23", "0:45", "8:00" }.Select(t => BarArt.Width(BarLook.On(new PanelData { BarTime = t }, true), scale)).Distinct());
         });
 
         [Fact]
@@ -113,7 +116,7 @@ namespace LidAwake.WindowsTests
                 Assert.True(Sta.Wait(() => Bar(taskbar) != IntPtr.Zero, 10), "작업 표시줄에 막대가 보이지 않음");
                 var window = Bar(taskbar);
                 Assert.True(BarNative.GetWindowRect(window, out var area));
-                Assert.InRange(area.Left, taskbar.Area.Left, taskbar.Area.Right); Assert.InRange(area.Right, area.Left + 100, taskbar.Area.Right);
+                Assert.InRange(area.Left, taskbar.Area.Left, taskbar.Area.Right); Assert.InRange(area.Right, area.Left + (int)BarArt.Cell, taskbar.Area.Right);
                 Assert.InRange(area.Top, taskbar.Area.Top, taskbar.Area.Bottom); Assert.InRange(area.Bottom, area.Top + 20, taskbar.Area.Bottom);
                 var tray = BarNative.FindWindowEx(taskbar.Handle, IntPtr.Zero, "TrayNotifyWnd", null);
                 var end = tray != IntPtr.Zero && BarNative.GetWindowRect(tray, out var trayArea) ? trayArea.Left : taskbar.Area.Right;
@@ -132,8 +135,13 @@ namespace LidAwake.WindowsTests
 
                 var middle = (area.Top + area.Bottom) / 2;
                 Assert.True(SetCursorPos(area.Left + 20, middle));
+                // 마우스를 올려 두면 상태를 글로 알리고, 누르면 사라진다.
+                PostMessage(window, 0x200, IntPtr.Zero, IntPtr.Zero);
+                Assert.True(Sta.Wait(() => Tip("켜짐 · 덮개 닫아도 유지") != IntPtr.Zero, 5), "말풍선이 보이지 않음");
+                Assert.True(BarNative.GetWindowRect(Tip("켜짐 · 덮개 닫아도 유지"), out var tip)); Assert.True(tip.Bottom <= area.Top || tip.Top >= area.Bottom, "말풍선이 막대를 덮음");
                 PostMessage(window, 0x201, new IntPtr(1), IntPtr.Zero); PostMessage(window, 0x202, IntPtr.Zero, IntPtr.Zero);
                 Assert.True(Sta.Wait(() => clicks.Count == 1, 5)); Assert.Equal(area.Left, clicks[0].Left); Assert.Empty(moves);
+                Assert.Equal(IntPtr.Zero, Tip("켜짐 · 덮개 닫아도 유지"));
                 PostMessage(window, 0x205, IntPtr.Zero, IntPtr.Zero);
                 Assert.True(Sta.Wait(() => menus == 1, 5));
 
@@ -156,6 +164,13 @@ namespace LidAwake.WindowsTests
 
                 bar.Set(Look(0), true, @"\\.\DISPLAY99", 50);
                 Assert.True(Sta.Wait(() => BarNative.GetWindowRect(Bar(taskbar), out var now) && now.Left == area.Left, 5), "없는 화면을 고르면 주 화면의 처음 자리");
+                // 남은 시간이 붙으면 시계 쪽 끝은 그대로 두고 왼쪽으로 넓어진다. 끄면 돌아온다.
+                bar.Set(Look(2), true, "", null);
+                Assert.True(Sta.Wait(() => BarNative.GetWindowRect(Bar(taskbar), out var now) && now.Width > area.Width, 5), "시간이 붙어도 넓어지지 않음");
+                BarNative.GetWindowRect(Bar(taskbar), out var timed);
+                Assert.True(timed.Right <= end && icons.Concat(bars).All(i => timed.Right <= i[0] || timed.Left >= i[1]), "넓어진 막대가 옆을 덮음");
+                bar.Set(Look(0), true, "", null);
+                Assert.True(Sta.Wait(() => BarNative.GetWindowRect(Bar(taskbar), out var now) && now.Left == area.Left && now.Width == area.Width, 5), "시간이 사라져도 좁아지지 않음");
                 bar.Set(Look(0), false, "", null);
                 Assert.True(Sta.Wait(() => Bar(taskbar) == IntPtr.Zero, 5), "끄면 사라져야 함");
                 bar.Set(Look(0), true, "", null);

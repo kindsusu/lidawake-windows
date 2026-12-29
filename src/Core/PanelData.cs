@@ -33,7 +33,9 @@ namespace LidAwake.Core
         /// <summary>트레이 아이콘에 그릴 두 글자. "45", "2h". 표시하지 않으면 빈 글</summary>
         public string TrayTime = "";
         public string EndLabel = "";
-        /// <summary>작업 표시줄 막대의 두 줄. 좁은 자리라 상태와 덮개를 닫아도 되는지만 알린다.</summary>
+        /// <summary>작업 표시줄 막대의 그림 옆에 쓰는 남은 시간. 맥판과 같이 "1:23"(시:분)이고, 시간을 정해 켰을 때만 있다.</summary>
+        public string BarTime = "";
+        /// <summary>막대에 마우스를 올리면 보이는 말과 화면 읽기 프로그램이 읽는 말. 상태와 덮개를 닫아도 되는지를 알린다.</summary>
         public string BarText = "꺼짐", BarDetail = "깨어있기";
         /// <summary>막대의 그림을 세모로 바꿔 덮개를 닫기 전에 보게 한다.</summary>
         public bool BarWarning;

@@ -140,22 +140,23 @@ try {
     Wait-For '막대가 작업 표시줄 안에 있음' { (Get-Bar).Count -eq 4 }
     $bar = Get-Bar
     $middle = [int](($bar[1] + $bar[3]) / 2)
-    Assert-That '막대 자리의 마우스는 막대가 받음' ([Smoke.Native]::OwnerAt($bar[0] + 40, $middle) -eq $app.Id)
+    $center = [int](($bar[0] + $bar[2]) / 2)
+    Assert-That '막대 자리의 마우스는 막대가 받음' ([Smoke.Native]::OwnerAt($center, $middle) -eq $app.Id)
     $open = Test-Panel
-    [Smoke.Native]::Mouse($bar[0] + 40, $middle, 0, 80)
+    [Smoke.Native]::Mouse($center, $middle, 0, 80)
     Wait-For '막대를 누르면 패널이 열리거나 닫힘' { (Test-Panel) -ne $open } 10
     Start-Sleep 1
-    [Smoke.Native]::Mouse($bar[0] + 40, $middle, 0, 80)
+    [Smoke.Native]::Mouse($center, $middle, 0, 80)
     Wait-For '한 번 더 누르면 반대로 됨' { (Test-Panel) -eq $open } 10
-    if (-not (Test-Panel)) { Start-Sleep 1; [Smoke.Native]::Mouse($bar[0] + 40, $middle, 0, 80); Wait-For '패널 열림' { Test-Panel } 10 }
+    if (-not (Test-Panel)) { Start-Sleep 1; [Smoke.Native]::Mouse($center, $middle, 0, 80); Wait-For '패널 열림' { Test-Panel } 10 }
     Start-Sleep 1
     Save-Screen 'desktop-bar'
     # 누르는 순간 패널이 초점을 잃고 닫힌다. 늦게 떼도 같은 클릭이 다시 열면 안 된다.
-    [Smoke.Native]::Mouse($bar[0] + 40, $middle, 0, 800)
+    [Smoke.Native]::Mouse($center, $middle, 0, 800)
     Start-Sleep 1
     Assert-That '길게 누르면 닫힌 채로 있음' (-not (Test-Panel))
     $step = if ($bar[0] -lt 200) { 60 } else { -60 }
-    [Smoke.Native]::Mouse($bar[0] + 40, $middle, $step, 80)
+    [Smoke.Native]::Mouse($center, $middle, $step, 80)
     Wait-For '끌면 자리가 바뀜' { $now = Get-Bar; $now.Count -eq 4 -and $now[0] -ne $bar[0] } 10
     $moved = Get-Bar
     Wait-For '옮긴 자리를 저장함' { (Read-Data 'settings.json') -match '"BarX":\d+' } 10

@@ -95,6 +95,19 @@ namespace LidAwake.CoreTests
         }
 
         [Fact]
+        public void 막대의_시간은_맥판처럼_시와_분이고_시간을_정해_켰을_때만_있다()
+        {
+            var pc = new Laptop();
+            Assert.Equal("", pc.Engine.Snapshot().BarTime);
+            pc.Engine.Activate(); Assert.Equal("", pc.Engine.Snapshot().BarTime);
+            pc.Engine.Activate(480); Assert.Equal("8:00", pc.Engine.Snapshot().BarTime);
+            pc.Run(397); Assert.Equal("1:23", pc.Engine.Snapshot().BarTime);
+            pc.Run(78); Assert.Equal("0:05", pc.Engine.Snapshot().BarTime);
+            pc.Settings.ShowTime = false; Assert.Equal("", pc.Engine.Snapshot().BarTime);
+            pc.Settings.ShowTime = true; pc.Engine.Deactivate(); Assert.Equal("", pc.Engine.Snapshot().BarTime);
+        }
+
+        [Fact]
         public void 막대는_닫아도_된다고_잘못_알리지_않는다()
         {
             // 모던 스탠바이 노트북을 배터리로 쓰면 Windows가 멈출 수 있다.
