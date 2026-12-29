@@ -201,6 +201,33 @@ namespace LidAwake.CoreTests
             pc.Settings.HeatGuard = false; Assert.Equal(StartResult.Started, pc.Engine.Activate());
         }
 
+        [Theory]
+        [InlineData(1u, true)]
+        [InlineData(0u, false)]
+        public void 보호_경고는_실제로_잠재울_때만_잠든다고_알린다(uint original, bool sleeps)
+        {
+            var pc = new Laptop(original, original);
+            pc.Power.Set(40, false); pc.Engine.Activate(); pc.CloseLid();
+            pc.Engine.FeedHeat(true); pc.Engine.FeedHeat(false);
+            pc.Power.Set(25, false); pc.Engine.Tick();
+            foreach (var kind in new[] { NoticeKind.Heat, NoticeKind.Battery })
+            {
+                var text = Assert.Single(pc.Notices, n => n.Kind == kind).Message;
+                Assert.Equal(sleeps, text.Contains("노트북이 잠듭니다")); Assert.Equal(!sleeps, text.Contains("잠재우지는 않습니다"));
+            }
+            pc.Power.Set(19, false); pc.Run(5);
+            Assert.False(pc.Engine.Active); Assert.Equal(sleeps, pc.Power.Slept.Count == 1);
+        }
+
+        [Fact]
+        public void 덮개_설정을_바꿀_수_없으면_잠든다고_단정하지_않는다()
+        {
+            var pc = new Laptop();
+            pc.Lid.BlockAC = pc.Lid.BlockDC = true;
+            pc.Power.Set(25, false); pc.Engine.Activate(); pc.Engine.Tick();
+            Assert.Contains("잠재우지 못할 수 있습니다", Assert.Single(pc.Notices, n => n.Kind == NoticeKind.Battery).Message);
+        }
+
         [Fact]
         public void 배터리_소모가_빠르면_30분_전에_알린다()
         {
@@ -429,6 +456,38 @@ namespace LidAwake.CoreTests
             pc.Engine.ApplyAuto(Claude); pc.Engine.Deactivate();
             pc.Engine.ApplyAuto(Claude); Assert.False(pc.Engine.Active); Assert.Contains("일시 중지", pc.Engine.Snapshot().AutoReason);
             pc.Engine.ApplyAuto(Nothing); pc.Engine.ApplyAuto(Claude); Assert.True(pc.Engine.Active);
+        }
+
+        [Fact]
+        public void 배터리_보호로_꺼지면_충전기를_연결할_때_다시_켠다()
+        {
+            var pc = new Laptop();
+            pc.Settings.AutoMode = true;
+            pc.Power.Set(40, false); pc.Engine.ApplyAuto(Claude); pc.Power.Set(19, false); pc.Engine.Tick();
+            Assert.False(pc.Engine.Active); Assert.Contains("충전기를 연결하면", pc.Engine.Snapshot().AutoReason);
+            // 잔량 표시가 20%를 오르내려도 충전기 없이는 켜고 끄기를 되풀이하지 않는다.
+            pc.Power.Set(20, false); pc.Engine.ApplyAuto(Claude); Assert.False(pc.Engine.Active);
+            pc.Power.Set(20, true); pc.Engine.ApplyAuto(Claude);
+            Assert.True(pc.Engine.Active); Assert.True(pc.Engine.AutoStarted); Assert.Equal(1, pc.Count(NoticeKind.Cutoff));
+            // 그 뒤 손으로 끄면 충전 중이어도 평소처럼 다시 켜지 않는다.
+            pc.Engine.Deactivate(); pc.Engine.ApplyAuto(Claude); Assert.False(pc.Engine.Active);
+        }
+
+        [Fact]
+        public void 손으로_끈_것과_발열로_꺼진_것은_충전기를_연결해도_다시_켜지_않는다()
+        {
+            var pc = new Laptop();
+            pc.Settings.AutoMode = true;
+            pc.Power.Set(40, false); pc.Engine.ApplyAuto(Claude); pc.Engine.Deactivate();
+            pc.Power.Set(19, false); pc.Engine.Tick(); pc.Power.Set(19, true); pc.Engine.ApplyAuto(Claude);
+            Assert.False(pc.Engine.Active);
+
+            var hot = new Laptop();
+            hot.Settings.AutoMode = true; hot.Power.Set(40, false); hot.Engine.ApplyAuto(Claude);
+            for (var i = 0; i < 9; i++) { hot.Engine.FeedHeat(true); hot.Run(0.25); }
+            Assert.False(hot.Engine.Active);
+            hot.Engine.FeedHeat(false); hot.Power.Set(40, true); hot.Engine.ApplyAuto(Claude);
+            Assert.False(hot.Engine.Active); Assert.Contains("일시 중지", hot.Engine.Snapshot().AutoReason);
         }
 
         [Fact]

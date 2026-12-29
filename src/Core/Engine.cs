@@ -62,6 +62,8 @@ namespace LidAwake.Core
         private DateTime linkedAt;
         private int linkedCount;
         private bool autoStarted, suppressAuto, holdProblem, warnedTimer, warnedBattery, warnedHeat, wokeClosed;
+        /// <summary>배터리 보호로 꺼져 자동 켜기를 멈췄다. 충전기를 연결하면 풀린다.</summary>
+        private bool resumeOnAC;
         private bool? previousAC;
         private string? lastAutoOff;
         private string others = "";
@@ -103,6 +105,20 @@ namespace LidAwake.Core
         private bool OnAC => power.Battery()?.OnAC ?? true;
         private PowerSide Side => OnAC ? PowerSide.AC : PowerSide.DC;
         private bool WantsLidNow => Active && settings.LidMode && (!settings.OnlyOnAC || OnAC);
+        /// <summary>보호로 꺼질 때 덮개가 닫혀 있으면 어떻게 되는지. 원래 '아무 것도 안 함'이던 PC는 이 앱이 잠재우지 않는다.</summary>
+        private string AfterCutoff
+        {
+            get
+            {
+                switch (lease.Effect(Side))
+                {
+                    case LidEffect.Held: case LidEffect.Normal: return "깨어있기가 꺼지고, 덮개가 닫혀 있으면 노트북이 잠듭니다.";
+                    case LidEffect.External: return "깨어있기가 꺼집니다. Windows 덮개 설정이 '아무 것도 안 함'이라 덮개가 닫혀 있어도 노트북을 잠재우지는 않습니다.";
+                    default: return "깨어있기가 꺼집니다. 덮개 설정을 확인하거나 바꿀 수 없어 노트북을 잠재우지 못할 수 있습니다.";
+                }
+            }
+        }
+
         private LidWant Want => Active && settings.LidMode ? new LidWant { AC = true, DC = !settings.OnlyOnAC } : LidWant.None;
 
         /// <summary>
@@ -162,6 +178,7 @@ namespace LidAwake.Core
             endsAt = minutes == null ? (DateTime?)null : now.AddMinutes(minutes.Value);
             warnedTimer = false;
             autoStarted = auto;
+            resumeOnAC = false;
             if (!auto) { suppressAuto = false; autoReasons.Clear(); }
             jobs = linked?.ToList() ?? new List<JobIdentity>();
             linkedAt = now;
@@ -184,7 +201,7 @@ namespace LidAwake.Core
             var effect = lease.Owned ? lease.Effect(side) : LidEffect.Unknown;
             var original = effect == LidEffect.Held ? lease.Original(side) : effect == LidEffect.Normal ? lease.Current(side) : null;
             Stop();
-            if (settings.AutoMode && reason != AutoEnded) suppressAuto = true;
+            if (settings.AutoMode && reason != AutoEnded) { suppressAuto = true; resumeOnAC = safety && reason == SessionPolicy.LowBattery; }
             var why = reason ?? "직접 끄기";
             var now = utcNow();
             usage.Record(why, now);
@@ -377,7 +394,7 @@ namespace LidAwake.Core
                 {
                     warnedBattery = true;
                     Notify(NoticeKind.Battery, $"깨어있기: 배터리 {b.Percent}%",
-                        $"배터리가 {SessionPolicy.BatteryLimit}% 아래로 내려가면 깨어있기가 꺼지고, 덮개가 닫혀 있으면 노트북이 잠듭니다. 충전기를 연결하면 계속 켜져 있습니다.",
+                        $"배터리가 {SessionPolicy.BatteryLimit}% 아래로 내려가면 {AfterCutoff} 충전기를 연결하면 계속 켜져 있습니다.",
                         $"배터리 {b.Percent}퍼센트. 곧 깨어있기가 꺼집니다");
                 }
             }
@@ -387,7 +404,7 @@ namespace LidAwake.Core
             {
                 warnedHeat = true;
                 Notify(NoticeKind.Heat, "깨어있기: 노트북이 뜨거워지는 중",
-                    "열 때문에 성능이 낮아지고 있습니다. 2분 넘게 이어지면 깨어있기가 꺼지고, 덮개가 닫혀 있으면 노트북이 잠듭니다. 가방 속이라면 꺼내 두세요.",
+                    $"열 때문에 성능이 낮아지고 있습니다. 2분 넘게 이어지면 {AfterCutoff} 가방 속이라면 꺼내 두세요.",
                     "노트북이 뜨거워지고 있습니다. 계속되면 깨어있기가 꺼집니다");
             }
         }
@@ -415,7 +432,7 @@ namespace LidAwake.Core
             if (!settings.AutoMode || settings.Travel) hits = new string[0];
             if (hits.Count == 0)
             {
-                suppressAuto = false;
+                suppressAuto = resumeOnAC = false;
                 if (Active && autoStarted) Deactivate(AutoEnded);
                 return;
             }
@@ -424,6 +441,8 @@ namespace LidAwake.Core
                 if (autoStarted && !autoReasons.SequenceEqual(hits)) { autoReasons = hits.ToList(); Changed?.Invoke(); }
                 return;
             }
+            // 잔량 표시가 기준을 오르내리며 켜고 끄기를 되풀이하지 않게, 잔량이 아니라 충전기 연결로만 푼다.
+            if (resumeOnAC && OnAC) suppressAuto = resumeOnAC = false;
             if (suppressAuto || lease.Restoring || Cutoff != null) return;
             autoReasons = hits.ToList();
             if (Activate(auto: true) != StartResult.Started) autoReasons.Clear();
@@ -467,7 +486,7 @@ namespace LidAwake.Core
             else
             {
                 CancelSleep();
-                suppressAuto = false;
+                suppressAuto = resumeOnAC = false;
                 others = "";
                 othersWarning = false;
                 usage.Record("이동 모드 해제", utcNow());
@@ -582,7 +601,8 @@ namespace LidAwake.Core
             if (Active && autoStarted)
                 d.AutoReason = autoReasons.Count == 0 ? "감지 중" : string.Join(", ", autoReasons) + (settings.Smart ? " · 활동 추정" : " 실행 중");
             else if (!Active)
-                d.AutoReason = suppressAuto && settings.AutoMode ? "현재 감지 대상이 끝날 때까지 자동 켜기 일시 중지"
+                d.AutoReason = suppressAuto && settings.AutoMode ? resumeOnAC ? "배터리 부족으로 꺼짐 · 충전기를 연결하면 자동 켜기 재개"
+                        : "현재 감지 대상이 끝날 때까지 자동 켜기 일시 중지"
                     : lastAutoOff ?? "";
             if (endsAt != null)
             {

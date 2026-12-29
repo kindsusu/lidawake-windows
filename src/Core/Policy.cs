@@ -40,12 +40,13 @@ namespace LidAwake.Core
     {
         public const int BatteryLimit = 20;
         public const int BatteryWarning = BatteryLimit + 5;
+        public static readonly string LowBattery = $"배터리 {BatteryLimit}% 미만";
         public static readonly int[] Durations = { 15, 30, 60, 120, 240, 480 };
 
         public static string? Cutoff(bool low, bool hot, bool guardBattery, bool guardHeat)
         {
             if (guardHeat && hot) return "발열";
-            if (guardBattery && low) return $"배터리 {BatteryLimit}% 미만";
+            if (guardBattery && low) return LowBattery;
             return null;
         }
 
